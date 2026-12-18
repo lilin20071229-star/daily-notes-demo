@@ -70,6 +70,18 @@ form .primary{width:100%;min-height:46px}
 .health .bar h2{font-size:clamp(13px,4vw,16px);white-space:nowrap}
 .hero .scenery{mask-image:linear-gradient(black 40%,transparent 100%)}
 .chart button{min-width:0}
+[hidden]{display:none!important}
+.actions{display:flex;gap:10px;justify-content:center;margin:20px 0 12px}
+.actions button{font-size:14px;text-decoration:none;padding:10px 20px;background:var(--soft)}
+#facts{white-space:pre-line;background:var(--soft);border-radius:14px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+.yes{display:flex;align-items:center;gap:9px;margin-top:12px}.yes input{width:20px;height:20px;min-height:20px;accent-color:var(--brand)}
+button:disabled{opacity:.45;cursor:default}
+.item span,.entry span,.entry strong,.extras,.details{min-width:0;overflow-wrap:anywhere}
+.entry strong{max-width:44%}.entry .round{min-width:37px}
+.extras,.details{margin-top:12px;padding:14px;display:grid;gap:7px}
+.details{color:var(--muted);font-size:13px}
+textarea{font:inherit;font-size:16px;min-width:0;max-width:100%;width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+input[type=file]{white-space:normal;padding:9px;font-size:14px}
 </style></head>
 <body class="health"><main><header></header><div id="body"></div><footer></footer></main><dialog><form></form></dialog><div role="status" id="toast"></div>
 <script>'use strict';
@@ -96,21 +108,110 @@ function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 const today=iso(new Date());
 function shift(s,n){let d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)}
 function short(s){return Number(s.slice(5,7))+'月'+Number(s.slice(8))+'日'}
+const isLedger=document.body.classList.contains('ledger');
+const app=isLedger?'ledger':'health', appName=isLedger?'记账本':'健康记录';
+const key='daily-demo.v1.'+location.pathname.replace(/index\.html$/,'')+document.title;
+let data,timer,personal=false,previous=null,locked=false;
+const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function must(ok,msg='备份字段格式不正确'){if(!ok)throw new Error(msg)}
+function obj(x,fields){
+ must(x&&typeof x==='object'&&!Array.isArray(x));
+ must(Object.keys(x).every(k=>fields.includes(k)),'备份含不支持的字段，请核对格式。')
+}
+function str(s,n=128){must(typeof s==='string'&&s.trim()&&s.length<=n&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s),'名称或文字格式有误');return s}
+function optional(s,n=1000){return s==null||s===''?'':str(s,n)}
+function day(s){
+ must(typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&s>='1900-01-01'&&s<=today&&shift(s,0)===s,'日期无效或晚于本机日期');return s
+}
+function decode(x){
+ must(x?.type===app&&x.version===1,'请选择本页对应的第 1 版 '+appName+' JSON 文件');
+ must(Array.isArray(x.records)&&x.records.length<=30000,'记录列表无效或过长');
+ return parseBackup(x)
+}
+function flash(msg){$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3000)}
+function storeLocal(next){
+ try{
+  if(locked||localStorage.getItem(key)!==previous){alert('本机数据已变化或读取失败。请重新打开本页再试，原记录未覆盖。');return false}
+  const encoded=JSON.stringify(next);
+  localStorage.setItem(key,encoded);previous=encoded;return true
+ }catch{alert('无法写入本机，请检查浏览器存储权限或剩余空间。原记录未改动。');return false}
+}
+function save(next){
+ try{
+  const write=personal?pack(next):next;
+  const validated=personal?decode(write):null;
+  if(!storeLocal(write))return false;
+  if(personal)applyBackup(validated);else data=next;showMode();panel.close();flash('已保存到本机');return true
+ }catch(e){alert('保存失败，请核对输入值。'+e.message);return false}
+}
+function applyBackup(b){personal=true;data=b.rows;configure(b)}
+function load(){
+ try{
+  previous=localStorage.getItem(key);
+  const x=previous===null?null:JSON.parse(previous);
+  if(x?.version===1)applyBackup(decode(x));
+  else if(x===null)data=seed();
+  else {must(isLedger?Array.isArray(x):typeof x==='object'&&!Array.isArray(x));data=x}
+ }catch{locked=true;data=seed()}
+}
+function showMode(){
+ document.title=appName+(personal?' · 本机记录':' · 虚构演示');
+ $('.badge').textContent=personal?'本机记录':'虚构演示';
+ $('#storage').textContent=locked?'无法读取本机记录。当前仅显示演示，未覆盖原数据。':'仅保存在当前浏览器或主屏幕应用内，不跨设备同步，不支持助手代录。';
+ $('#modeInfo').textContent=personal?'清除网站数据或移除应用可能导致记录丢失，请保留备份。':'演示中新增的内容也会在导入时被替换。';
+ $('#reset').textContent=personal?'清除本机记录并恢复演示':'恢复虚构数据';
+ $('#backup').hidden=locked||(!personal&&previous===null);
+ $('#add').disabled=locked;
+}
 function start(name,logo,action){
  $('header').innerHTML=`<div class="group"><span class="logo">${icon(logo,22)}</span><h1>${name}</h1><span class="badge">虚构演示</span></div><button class="primary" id="add">${icon('plus',17)}${action}</button>`;
- $('footer').innerHTML='<p id="storage">仅保存在本机当前浏览器，不跨设备同步，不支持助手代录。</p>公开演示，请勿填写真实或敏感信息。<br><button id="reset">恢复虚构数据</button>';
- $('#reset').onclick=()=>{if(confirm('将清除本页的本地修改并恢复虚构数据，继续吗？')){save(seed());home();render()}};
+ $('footer').innerHTML='<div class="actions"><button id="import">导入备份</button><button id="backup" hidden>导出备份</button></div><p id="storage"></p><p id="modeInfo"></p><button id="reset"></button>';
+ $('#import').onclick=importSheet;
+ $('#reset').onclick=()=>{if(confirm('将删除本页全部本机记录和修改，恢复虚构演示。此操作无法撤销，确定继续？')&&storeLocal(seed()))location.reload()};
+ $('#backup').onclick=()=>{
+  if(!confirm('备份是未加密的 JSON 文件，包含当前全部记录（演示模式下含虚构数据）。请只存到可信的私人位置。'))return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(personal||!isLedger?pack(data):demoBackup())],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=app+'-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
+ };
 }
-const key='daily-demo.v1.'+location.pathname.replace(/index\.html$/,'')+document.title;
-let data,timer;
-function warn(){$('#storage').textContent='本地保存不可用，修改仅本次有效。不跨设备同步，不支持助手代录。'}
-function load(){try{data=JSON.parse(localStorage.getItem(key))||seed()}catch{data=seed();warn()}}
-function save(next){data=next;let msg='已保存到本机';try{localStorage.setItem(key,JSON.stringify(data))}catch{warn();msg='本次有效，无法写入本机'}
- panel.close();$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2300)}
+function importSheet(){
+ form.innerHTML=`<div class="row"><h2>导入备份 · ${appName}</h2><button type="button" id="close" aria-label="关闭">${icon('close')}</button></div>
+ <p>从平时使用的主屏幕入口内选择 JSON 备份。文件只在本机读取，内容不会上传。</p>
+ <p class="note">本地存储未加密。同一域名下的其他页面也可能访问。请使用可信设备并保留备份。</p>
+ <label>选择文件（UTF-8，最大 4 MB）<input type="file" id="file"></label>
+ <div role="alert" class="error"></div><div id="review" hidden><div id="facts"></div><p class="danger" id="warning"></p>
+ <label class="yes"><input id="confirm" type="checkbox">我已备份需要保留的内容，同意替换</label></div>
+ <button class="primary" disabled id="apply">确认导入</button>`;
+ let pending=null,seq=0;
+ const submit=$('#apply'),box=$('#confirm'),file=$('#file'),review=$('#review'),err=$('.error');
+ $('#close').onclick=()=>panel.close();panel.onclose=()=>{seq++;pending=null;file.value='';panel.onclose=null};
+ box.onchange=()=>submit.disabled=!(box.checked&&pending);
+ file.onchange=async()=>{
+  const v=++seq,f=file.files[0];pending=null;review.hidden=true;submit.disabled=true;box.checked=false;err.textContent='';
+  if(!f)return;
+  try{
+   must(f.size>0&&f.size<=4194304,'文件为空或超过 4 MB');
+   const text=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
+   if(seq!==v)return;
+   const x=JSON.parse(text),b=decode(x);
+   must(isLedger||x.records.length,'健康备份没有可导入的记录');
+   const dates=x.records.map(r=>r.date).sort();
+   $('#facts').textContent=b.summary+'\n'+dates.length+' 条记录'+(dates.length?' · '+dates[0]+' 至 '+dates[dates.length-1]:'');
+   $('#warning').textContent='将替换当前'+(personal?'本机':'演示')+'数据（'+Object.keys(data).length+' 条），包括自行新增或修改的内容。重复导入会恢复到备份时的状态，不会累加。';
+   pending={b,x};review.hidden=false
+  }catch(e){if(seq===v)err.textContent=e instanceof SyntaxError||e instanceof TypeError?'无法解析，请检查 UTF-8 JSON 文件。':e.message}
+ };
+ form.onsubmit=e=>{
+  e.preventDefault();if(!pending||!box.checked||submit.disabled)return;
+  if(!storeLocal(pending.x))return;
+  const b=pending.b;applyBackup(b);panel.close();home();showMode();render();window.scrollTo(0,0);flash('导入完成 · 已保存到本机')
+ };
+ panel.showModal()
+}
 function editor(title,html,submit,remove){
- form.innerHTML=`<div class="row"><h2>${title}</h2><button type="button" aria-label="关闭" id="close">${icon('close')}</button></div><p class="note">虚构演示 · 请勿填写真实信息</p>${html}<p class="error" role="alert"></p><button class="primary">保存</button>${remove?'<button type="button" class="danger">删除记录</button>':''}`;
+ form.innerHTML=`<div class="row"><h2>${title}</h2><button type="button" aria-label="关闭" id="close">${icon('close')}</button></div><p class="note">${personal?'本机记录 · 仅保存在此设备':'虚构演示 · 请勿填写真实信息'}</p>${html}<p class="error" role="alert"></p><button class="primary">保存</button>${remove?'<button type="button" class="danger">删除记录</button>':''}`;
  $('#close').onclick=()=>panel.close();
- if(remove)$('.danger').onclick=()=>{if(confirm('确定删除这条演示记录吗？'))remove()};
+ if(remove)$('.danger').onclick=()=>{if(confirm('确定删除这条记录吗？'))remove()};
  form.onsubmit=e=>{e.preventDefault();submit(Object.fromEntries(new FormData(form)))};
  panel.showModal();
 }
@@ -122,21 +223,54 @@ const metrics=[
  ['体重','kg','mass','#e4efff','#3769ab',600,.1],
  ['体脂','%','fat','#fbe6ec','#ac466d',100,.1]
 ];
+const fields=['sleepHours','steps','exerciseMinutes','weightKg','bodyFatPct'];
+function parseBackup(x){
+ obj(x,['type','version','records']);
+ const rows={},sources=new Set();
+ for(const r of x.records){
+  obj(r,['date',...fields,'exercise','habits','source']);day(r.date);
+  must(!Object.hasOwn(rows,r.date),'同一天有重复记录，请先合并');
+  const row=fields.map((k,i)=>{
+   const v=r[k];if(v==null)return null;
+   must(Number.isFinite(v)&&v>=0&&v<=metrics[i][5]&&(i!==3||v>0)&&(i!==1||Number.isInteger(v)),'请检查健康指标的单位和数值范围');
+   return v
+  });
+  const habits=r.habits??[];must(Array.isArray(habits)&&habits.length<=100);
+  const extra={exercise:optional(r.exercise,2000),habits:habits.map(h=>str(h,300)),source:optional(r.source)};
+  if(extra.source)sources.add(extra.source);
+  must(row.some(v=>v!=null)||extra.exercise||habits.length||extra.source,'空白日期没有可导入的内容');
+  rows[r.date]=[...row,extra]
+ }
+ return {rows,summary:'健康记录 · '+sources.size+' 个标明的来源\n未填写的指标保持空白'}
+}
+function configure(){}
+function pack(rows){
+ return {type:'health',version:1,records:Object.entries(rows).map(([date,r])=>({date,...Object.fromEntries(fields.map((k,i)=>[k,r[i]])),...r[5]}))}
+}
+function moreFields(){
+ const extra=data[selected]?.[5];
+ return personal?`<label>运动内容<textarea name="exercise" maxlength="2000">${safe(extra?.exercise)}</textarea></label><label>习惯（每行一项）<textarea name="habits">${safe(extra?.habits?.join('\n'))}</textarea></label><label>数据来源<textarea name="source" maxlength="1000">${safe(extra?.source)}</textarea></label>`:''
+}
+function extras(){
+ const d=data[selected]?.[5],rows=[['运动内容',d?.exercise],['习惯',d?.habits.join(' · ')],['数据来源',d?.source]];
+ return `<div class="extras card"><label>查看日期<input type="date" id="jump" min="1900-01-01" max="${today}" value="${selected}"></label>${rows.filter(r=>r[1]).map(([t,v])=>'<p><small>'+t+'</small><br>'+safe(v)+'</p>').join('')}</div>`
+}
 function seed(){
  let rows=[[7.6,8360,36,63.4,22.1],[6.8,6240,20,null,null],[8.2,10520,45,63.5,22.3],[7.3,7810,25,63.8,null],[null,5600,null,null,null],[7.9,9140,35,63.6,22.4],[6.5,6800,15,63.9,null],[7.2,7400,28,63.8,22.5],[7.8,9230,30,null,null],[6.9,5200,16,64,22.6],[8.4,8100,42,null,null],[7.2,6900,null,64.1,null],[7.5,8100,26,null,null],[7,7300,24,64.2,22.7]];
  return Object.fromEntries(rows.map((v,i)=>[shift(today,-i),v]))
 }
 let end,selected,metric;
-function home(){end=selected=today;metric=0}
-function number(v){return v==null?'—':v.toLocaleString('en-US')}
+function home(){end=today;selected=personal?(Object.keys(data).sort().at(-1)||today):today;if(selected<shift(end,-6))end=selected;metric=0}
+function number(v){return v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:2})}
 function edit(){
- editor(short(selected)+' · 记录健康',`<div class="cols">${metrics.map(([title,unit,id,,,max,step],i)=>`<label>${title}（${unit}）<input placeholder="未记录" type="number" inputmode="${step===1?'numeric':'decimal'}" name="${id}" step="${step}" min="${i===3?.1:0}" max="${max}" value="${data[selected]?.[i]??''}"></label>`).join('')}</div><p class="note">留空表示未记录，清空单项会移除当天该数值。</p>`,x=>{
+ editor(short(selected)+' · 记录健康',`<div class="cols">${metrics.map(([title,unit,id,,,max,step],i)=>`<label>${title}（${unit}）<input placeholder="未记录" type="number" inputmode="${step===1?'numeric':'decimal'}" name="${id}" step="${step===1&&i===1?1:'any'}" min="${i===3?.1:0}" max="${max}" value="${data[selected]?.[i]??''}"></label>`).join('')}</div>${moreFields()}<p class="note">留空表示未记录，清空单项会移除当天该数值。</p>`,x=>{
  let row=metrics.map(m=>x[m[2]]===''?null:+x[m[2]]);
- if(row.every(v=>v==null)){$('.error').textContent='请至少填写一项。';return}
+ if(personal)row.push({exercise:x.exercise.trim(),source:x.source.trim(),habits:x.habits.split('\n').map(s=>s.trim()).filter(Boolean)});
+ if(row.slice(0,5).every(v=>v==null)&&!row[5]?.exercise&&!row[5]?.source&&!row[5]?.habits.length){$('.error').textContent='请至少填写一项。';return}
  save({...data,[selected]:row});render()
  },data[selected]?()=>{let copy={...data};delete copy[selected];save(copy);render()}:null)
 }
-function week(n){selected=shift(selected,n);end=shift(end,n);render()}
+function week(n){selected=shift(selected,n);end=shift(end,n);if(end>today)end=today;if(selected>today)selected=today;render()}
 function render(){
  let days=Array.from({length:7},(_,i)=>shift(end,i-6));
  let values=days.map(d=>data[d]?.[metric]??null),present=values.filter(v=>v!=null);
@@ -152,9 +286,10 @@ function render(){
  <div class="chart">${days.map((d,i)=>{let v=values[i];return `<button class="${d===selected?'on':''}" data-day="${d}" aria-label="${short(d)} ${v==null?'未记录':number(v)+unit}">${number(v)}<i>${v==null?'':`<em style="height:${100*(v-low)/(peak-low)}%"></em>`}</i><small>${Number(d.slice(5,7))}/${Number(d.slice(-2))}</small></button>`}).join('')}</div></section>
  <div class="row" style="margin-top:20px"><h2>${selected===today?'今天':short(selected)}的记录</h2><small>点选指标查看趋势</small></div>
  <div class="cols metrics">${metrics.map(([t,u,id,bg,tone],i)=>{let v=data[selected]?.[i];return `<button class="card ${metric===i?'on':''}" data-m="${i}" aria-pressed="${metric===i}"><span class="group"><span class="round" style="--tint:${bg};--tone:${tone}">${icon(id,18)}</span>${t}</span><span><strong>${number(v)}</strong> <small>${v==null?'未记录':u}</small></span></button>`}).join('')}</div>`;
+ if(personal){$('#body').insertAdjacentHTML('beforeend',extras());$('#jump').onchange=e=>{if(e.target.value&&e.target.validity.valid){selected=end=e.target.value;render()}}}
  $('#prev').disabled=days[0]<'1900-01-08';$('#prev').onclick=()=>week(-7);$('#next').onclick=()=>week(7);
  document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{selected=b.dataset.day;render()});
  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{metric=+b.dataset.m;render()});
 }
-start('健康记录','pulse','记录');load();home();render();$('#add').onclick=edit;
+start('健康记录','pulse','记录');load();home();showMode();render();$('#add').onclick=edit;
 </script></body></html>

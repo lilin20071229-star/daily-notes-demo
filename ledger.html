@@ -70,6 +70,18 @@ form .primary{width:100%;min-height:46px}
 .health .bar h2{font-size:clamp(13px,4vw,16px);white-space:nowrap}
 .hero .scenery{mask-image:linear-gradient(black 40%,transparent 100%)}
 .chart button{min-width:0}
+[hidden]{display:none!important}
+.actions{display:flex;gap:10px;justify-content:center;margin:20px 0 12px}
+.actions button{font-size:14px;text-decoration:none;padding:10px 20px;background:var(--soft)}
+#facts{white-space:pre-line;background:var(--soft);border-radius:14px;padding:12px;margin-bottom:10px;overflow-wrap:anywhere}
+.yes{display:flex;align-items:center;gap:9px;margin-top:12px}.yes input{width:20px;height:20px;min-height:20px;accent-color:var(--brand)}
+button:disabled{opacity:.45;cursor:default}
+.item span,.entry span,.entry strong,.extras,.details{min-width:0;overflow-wrap:anywhere}
+.entry strong{max-width:44%}.entry .round{min-width:37px}
+.extras,.details{margin-top:12px;padding:14px;display:grid;gap:7px}
+.details{color:var(--muted);font-size:13px}
+textarea{font:inherit;font-size:16px;min-width:0;max-width:100%;width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
+input[type=file]{white-space:normal;padding:9px;font-size:14px}
 </style></head>
 <body class="ledger"><main><header></header><div id="body"></div><footer></footer></main><dialog><form></form></dialog><div role="status" id="toast"></div>
 <script>'use strict';
@@ -96,64 +108,224 @@ function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 const today=iso(new Date());
 function shift(s,n){let d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)}
 function short(s){return Number(s.slice(5,7))+'月'+Number(s.slice(8))+'日'}
+const isLedger=document.body.classList.contains('ledger');
+const app=isLedger?'ledger':'health', appName=isLedger?'记账本':'健康记录';
+const key='daily-demo.v1.'+location.pathname.replace(/index\.html$/,'')+document.title;
+let data,timer,personal=false,previous=null,locked=false;
+const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function must(ok,msg='备份字段格式不正确'){if(!ok)throw new Error(msg)}
+function obj(x,fields){
+ must(x&&typeof x==='object'&&!Array.isArray(x));
+ must(Object.keys(x).every(k=>fields.includes(k)),'备份含不支持的字段，请核对格式。')
+}
+function str(s,n=128){must(typeof s==='string'&&s.trim()&&s.length<=n&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(s),'名称或文字格式有误');return s}
+function optional(s,n=1000){return s==null||s===''?'':str(s,n)}
+function day(s){
+ must(typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&s>='1900-01-01'&&s<=today&&shift(s,0)===s,'日期无效或晚于本机日期');return s
+}
+function decode(x){
+ must(x?.type===app&&x.version===1,'请选择本页对应的第 1 版 '+appName+' JSON 文件');
+ must(Array.isArray(x.records)&&x.records.length<=30000,'记录列表无效或过长');
+ return parseBackup(x)
+}
+function flash(msg){$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',3000)}
+function storeLocal(next){
+ try{
+  if(locked||localStorage.getItem(key)!==previous){alert('本机数据已变化或读取失败。请重新打开本页再试，原记录未覆盖。');return false}
+  const encoded=JSON.stringify(next);
+  localStorage.setItem(key,encoded);previous=encoded;return true
+ }catch{alert('无法写入本机，请检查浏览器存储权限或剩余空间。原记录未改动。');return false}
+}
+function save(next){
+ try{
+  const write=personal?pack(next):next;
+  const validated=personal?decode(write):null;
+  if(!storeLocal(write))return false;
+  if(personal)applyBackup(validated);else data=next;showMode();panel.close();flash('已保存到本机');return true
+ }catch(e){alert('保存失败，请核对输入值。'+e.message);return false}
+}
+function applyBackup(b){personal=true;data=b.rows;configure(b)}
+function load(){
+ try{
+  previous=localStorage.getItem(key);
+  const x=previous===null?null:JSON.parse(previous);
+  if(x?.version===1)applyBackup(decode(x));
+  else if(x===null)data=seed();
+  else {must(isLedger?Array.isArray(x):typeof x==='object'&&!Array.isArray(x));data=x}
+ }catch{locked=true;data=seed()}
+}
+function showMode(){
+ document.title=appName+(personal?' · 本机记录':' · 虚构演示');
+ $('.badge').textContent=personal?'本机记录':'虚构演示';
+ $('#storage').textContent=locked?'无法读取本机记录。当前仅显示演示，未覆盖原数据。':'仅保存在当前浏览器或主屏幕应用内，不跨设备同步，不支持助手代录。';
+ $('#modeInfo').textContent=personal?'清除网站数据或移除应用可能导致记录丢失，请保留备份。':'演示中新增的内容也会在导入时被替换。';
+ $('#reset').textContent=personal?'清除本机记录并恢复演示':'恢复虚构数据';
+ $('#backup').hidden=locked||(!personal&&previous===null);
+ $('#add').disabled=locked;
+}
 function start(name,logo,action){
  $('header').innerHTML=`<div class="group"><span class="logo">${icon(logo,22)}</span><h1>${name}</h1><span class="badge">虚构演示</span></div><button class="primary" id="add">${icon('plus',17)}${action}</button>`;
- $('footer').innerHTML='<p id="storage">仅保存在本机当前浏览器，不跨设备同步，不支持助手代录。</p>公开演示，请勿填写真实或敏感信息。<br><button id="reset">恢复虚构数据</button>';
- $('#reset').onclick=()=>{if(confirm('将清除本页的本地修改并恢复虚构数据，继续吗？')){save(seed());home();render()}};
+ $('footer').innerHTML='<div class="actions"><button id="import">导入备份</button><button id="backup" hidden>导出备份</button></div><p id="storage"></p><p id="modeInfo"></p><button id="reset"></button>';
+ $('#import').onclick=importSheet;
+ $('#reset').onclick=()=>{if(confirm('将删除本页全部本机记录和修改，恢复虚构演示。此操作无法撤销，确定继续？')&&storeLocal(seed()))location.reload()};
+ $('#backup').onclick=()=>{
+  if(!confirm('备份是未加密的 JSON 文件，包含当前全部记录（演示模式下含虚构数据）。请只存到可信的私人位置。'))return;
+  const url=URL.createObjectURL(new Blob([JSON.stringify(personal||!isLedger?pack(data):demoBackup())],{type:'application/json'}));
+  const a=document.createElement('a');a.href=url;a.download=app+'-'+today+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),60000)
+ };
 }
-const key='daily-demo.v1.'+location.pathname.replace(/index\.html$/,'')+document.title;
-let data,timer;
-function warn(){$('#storage').textContent='本地保存不可用，修改仅本次有效。不跨设备同步，不支持助手代录。'}
-function load(){try{data=JSON.parse(localStorage.getItem(key))||seed()}catch{data=seed();warn()}}
-function save(next){data=next;let msg='已保存到本机';try{localStorage.setItem(key,JSON.stringify(data))}catch{warn();msg='本次有效，无法写入本机'}
- panel.close();$('#toast').textContent=msg;clearTimeout(timer);timer=setTimeout(()=>$('#toast').textContent='',2300)}
+function importSheet(){
+ form.innerHTML=`<div class="row"><h2>导入备份 · ${appName}</h2><button type="button" id="close" aria-label="关闭">${icon('close')}</button></div>
+ <p>从平时使用的主屏幕入口内选择 JSON 备份。文件只在本机读取，内容不会上传。</p>
+ <p class="note">本地存储未加密。同一域名下的其他页面也可能访问。请使用可信设备并保留备份。</p>
+ <label>选择文件（UTF-8，最大 4 MB）<input type="file" id="file"></label>
+ <div role="alert" class="error"></div><div id="review" hidden><div id="facts"></div><p class="danger" id="warning"></p>
+ <label class="yes"><input id="confirm" type="checkbox">我已备份需要保留的内容，同意替换</label></div>
+ <button class="primary" disabled id="apply">确认导入</button>`;
+ let pending=null,seq=0;
+ const submit=$('#apply'),box=$('#confirm'),file=$('#file'),review=$('#review'),err=$('.error');
+ $('#close').onclick=()=>panel.close();panel.onclose=()=>{seq++;pending=null;file.value='';panel.onclose=null};
+ box.onchange=()=>submit.disabled=!(box.checked&&pending);
+ file.onchange=async()=>{
+  const v=++seq,f=file.files[0];pending=null;review.hidden=true;submit.disabled=true;box.checked=false;err.textContent='';
+  if(!f)return;
+  try{
+   must(f.size>0&&f.size<=4194304,'文件为空或超过 4 MB');
+   const text=new TextDecoder('utf-8',{fatal:true}).decode(await f.arrayBuffer());
+   if(seq!==v)return;
+   const x=JSON.parse(text),b=decode(x);
+   must(isLedger||x.records.length,'健康备份没有可导入的记录');
+   const dates=x.records.map(r=>r.date).sort();
+   $('#facts').textContent=b.summary+'\n'+dates.length+' 条记录'+(dates.length?' · '+dates[0]+' 至 '+dates[dates.length-1]:'');
+   $('#warning').textContent='将替换当前'+(personal?'本机':'演示')+'数据（'+Object.keys(data).length+' 条），包括自行新增或修改的内容。重复导入会恢复到备份时的状态，不会累加。';
+   pending={b,x};review.hidden=false
+  }catch(e){if(seq===v)err.textContent=e instanceof SyntaxError||e instanceof TypeError?'无法解析，请检查 UTF-8 JSON 文件。':e.message}
+ };
+ form.onsubmit=e=>{
+  e.preventDefault();if(!pending||!box.checked||submit.disabled)return;
+  if(!storeLocal(pending.x))return;
+  const b=pending.b;applyBackup(b);panel.close();home();showMode();render();window.scrollTo(0,0);flash('导入完成 · 已保存到本机')
+ };
+ panel.showModal()
+}
 function editor(title,html,submit,remove){
- form.innerHTML=`<div class="row"><h2>${title}</h2><button type="button" aria-label="关闭" id="close">${icon('close')}</button></div><p class="note">虚构演示 · 请勿填写真实信息</p>${html}<p class="error" role="alert"></p><button class="primary">保存</button>${remove?'<button type="button" class="danger">删除记录</button>':''}`;
+ form.innerHTML=`<div class="row"><h2>${title}</h2><button type="button" aria-label="关闭" id="close">${icon('close')}</button></div><p class="note">${personal?'本机记录 · 仅保存在此设备':'虚构演示 · 请勿填写真实信息'}</p>${html}<p class="error" role="alert"></p><button class="primary">保存</button>${remove?'<button type="button" class="danger">删除记录</button>':''}`;
  $('#close').onclick=()=>panel.close();
- if(remove)$('.danger').onclick=()=>{if(confirm('确定删除这条演示记录吗？'))remove()};
+ if(remove)$('.danger').onclick=()=>{if(confirm('确定删除这条记录吗？'))remove()};
  form.onsubmit=e=>{e.preventDefault();submit(Object.fromEntries(new FormData(form)))};
  panel.showModal();
 }
 function nav(label,prev,next,disabled){return `<div class="row bar"><button id="prev" aria-label="${prev}">${icon('left')}</button><h2>${label}</h2><button id="next" aria-label="${next}" ${disabled?'disabled':''}>${icon('right')}</button></div>`}
-const accounts=['储蓄卡','电子钱包','现金','备用金'],opening=[1720000,246000,35000,100000],
+let accounts=['储蓄卡','电子钱包','现金','备用金'],opening=[1720000,246000,35000,100000],
  cats=[['餐饮','交通','日用','其他'],['工资','兼职','理财','其他']], hues=['#0e8673','#e89959','#7d84cf','#82978e'];
 const money=n=>(n<0?'−':'')+'¥'+(Math.abs(n)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 let month,kind;
-function home(){month=today.slice(0,7);kind=0}
+function home(){month=(personal&&data.length?data.map(r=>r.date).sort().at(-1):today).slice(0,7);kind=0}
 function seed(){return [[0,1,0,3250,0],[0,0,1,800,0],[1,2,2,4950,0],[2,0,0,560000,1],[3,1,0,2680,0],[5,0,1,80000,1],[8,0,3,12500,0],[19,0,0,630000,1],[24,2,0,4400,0],[32,0,1,1900,0]].map(([d,a,c,v,t])=>({date:shift(today,-d),a,c,v,t}))}
 function change(n){let d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+n);month=iso(d).slice(0,7);render()}
+let accountMeta=[],asOf;
+const types=['expense','income','transfer','adjustment'];
+const labels=['支出','收入','转账','余额调整'];
+function cents(x){must(Number.isSafeInteger(x)&&Math.abs(x)<=99999999999999,'金额必须为有效整数分');return x}
+function applyFlow(b,r,sign=1){
+ b[r.a]=cents(b[r.a]+sign*(r.t===0||r.t===2?-r.v:r.v));
+ if(r.t===2)b[r.to]=cents(b[r.to]+sign*r.v)
+}
+function parseBackup(x){
+ obj(x,['type','version','asOf','accounts','categories','records']);day(x.asOf);
+ must(Array.isArray(x.accounts)&&x.accounts.length>0&&x.accounts.length<=300,'缺少账户或数量异常');
+ const map=new Map(),ids=new Set(),initial=[],names=[];
+ x.accounts.forEach((a,i)=>{
+  obj(a,['id','name','balanceCents','verified']);must(!map.has(str(a.id)),'账户 ID 重复');
+  map.set(a.id,i);names.push(str(a.name));initial.push(cents(a.balanceCents));must(a.verified==null||typeof a.verified==='boolean')
+ });
+ obj(x.categories,['expense','income']);
+ const groups=['expense','income'].map(t=>{
+  const list=x.categories[t];must(Array.isArray(list)&&list.length<=1000);
+  return Array.from(new Set(list.map(c=>str(c))))
+ });
+ let balance=initial.reduce((v,n)=>cents(v+n),0);
+ const rows=x.records.map(r=>{
+  obj(r,['id','date','type','accountId','amountCents','category','note','toAccountId']);
+  must(!ids.has(str(r.id)),'流水 ID 重复');ids.add(r.id);
+  const t=types.indexOf(r.type),a=map.get(r.accountId),v=cents(r.amountCents);
+  must(t>=0&&a!==undefined&&(t===3?v!==0:v>0),'请检查流水类型、金额和关联账户');
+  must(day(r.date)<=x.asOf,'流水日期晚于余额快照');let c=0,to;
+  if(t===2){to=map.get(r.toAccountId);must(to!==undefined&&a!==to,'转入账户无效')}
+  else must(r.toAccountId==null);
+  if(t<2){const group=groups[t],cat=str(r.category);if(!group.includes(cat))group.push(cat);c=group.indexOf(cat)}
+  else if(r.category!=null)optional(r.category,128);
+  const row={id:r.id,date:r.date,a,v,c,t,to,note:optional(r.note,2000)};
+  applyFlow(initial,row,-1);return row
+ });
+ for(const group of groups){if(!group.length)group.push('其他');must(group.length<=1000)}
+ const unverified=x.accounts.filter(a=>!a.verified).length;
+ const recalc=initial.slice();rows.forEach(r=>applyFlow(recalc,r));must(recalc.every((n,i)=>n===x.accounts[i].balanceCents));
+ return {rows,groups,initial,names,meta:x.accounts,asOf:x.asOf,summary:x.accounts.length+' 个账户 · '+money(balance)+'\n'+x.asOf+' 余额快照 · '+unverified+' 个未核对\n流水不重复计入余额'}
+}
+function configure(b){
+ accounts=b.names;cats=b.groups;opening=b.initial;accountMeta=b.meta;asOf=b.asOf
+}
+function pack(rows){
+ const b=opening.slice();rows.forEach(r=>applyFlow(b,r));
+ return {type:'ledger',version:1,asOf:today,accounts:accountMeta.map((a,i)=>({...a,balanceCents:b[i],verified:!!a.verified&&a.balanceCents===b[i]})),categories:{expense:cats[0],income:cats[1]},records:rows.map(r=>({
+  id:r.id,date:r.date,type:types[r.t],accountId:accountMeta[r.a].id,amountCents:r.v,
+  ...(r.t<2?{category:cats[r.t][r.c]}:{}),...(r.t===2?{toAccountId:accountMeta[r.to].id}:{}),note:r.note||''
+ }))}
+}
 function edit(index){
  const r=data[index]||{date:month===today.slice(0,7)?today:month+'-01',a:0,c:0,t:kind,v:0};
- const options=(arr,id)=>arr.map((v,i)=>`<option value="${i}" ${i===id?'selected':''}>${v}</option>`).join('');
+ const options=(arr,id)=>arr.map((v,i)=>`<option value="${i}" ${i===id?'selected':''}>${safe(v)}</option>`).join('');
  editor(index==null?'新增收支':'修改收支',`
- <div class="cols"><label>类型<select name="type">${options(['支出','收入'],r.t)}</select></label>
- <label>分类<select name="category">${options(cats[r.t],r.c)}</select></label></div>
- <label>金额（元）<input type="number" inputmode="decimal" step=".01" required min=".01" max="9999999.99" name="amount" placeholder="0.00" value="${r.v?r.v/100:''}"></label>
+ <div class="cols"><label>类型<select name="type">${options(personal?labels:labels.slice(0,2),r.t)}</select></label>
+ <label id="categoryLabel">分类<select name="category"></select></label></div>
+ <label>金额（元）<input type="number" inputmode="decimal" step=".01" required min=".01" max="999999999999.99" name="amount" placeholder="0.00" value="${r.v?Math.abs(r.v)/100:''}"></label>
+ <label id="direction">调整方向<select name="sign">${options(['增加','减少'],r.v<0?1:0)}</select></label>
  <label>账户<select name="account">${options(accounts,r.a)}</select></label>
- <label>日期<input required type="date" min="1900-01-01" max="${today}" name="date" value="${r.date}"></label>`,x=>{
- const entry={date:x.date,t:+x.type,c:+x.category,a:+x.account,v:Math.round(+x.amount*100)};
+ <label id="target">转入账户<select name="to">${options(accounts,r.to??1)}</select></label>
+ <label>日期<input required type="date" min="1900-01-01" max="${today}" name="date" value="${r.date}"></label>
+ ${personal?`<label>备注<textarea maxlength="2000" name="note">${safe(r.note)}</textarea></label>`:''}`,x=>{
+ const entry={date:x.date,t:+x.type,c:+x.category||0,a:+x.account,v:Math.round(+x.amount*100)};
+ if(personal){
+  entry.id=r.id||('local-'+Date.now()+'-'+crypto.getRandomValues(new Uint32Array(2)).join('-'));entry.note=x.note.trim();
+  if(entry.t===2){entry.to=+x.to;if(entry.a===entry.to){$('.error').textContent='请选择不同的转入账户';return}}
+  if(entry.t===3&&+x.sign)entry.v=-entry.v
+ }
  let copy=data.slice();if(index==null)copy.unshift(entry);else copy[index]=entry;
- kind=entry.t;month=entry.date.slice(0,7);save(copy);render()
- },index==null?null:()=>{save(data.filter((_,i)=>index!==i));render()});
- form.elements.type.onchange=e=>form.elements.category.innerHTML=options(cats[+e.target.value],0)
+ if(save(copy)){if(entry.t<2)kind=entry.t;month=entry.date.slice(0,7);render()}
+ },index==null?null:()=>{if(save(data.filter((_,i)=>index!==i)))render()});
+ const updateType=()=>{
+  const t=+form.elements.type.value;$('#target').hidden=t!==2;$('#direction').hidden=t!==3;$('#categoryLabel').hidden=t>=2;
+  form.elements.category.innerHTML=options(cats[t]||[],t===r.t?r.c:0)
+ };form.elements.type.onchange=updateType;updateType()
+}
+function detail(i){
+ const r=data[i],gain=r.t===1||r.t===3&&r.v>0;
+ return `<button class="row entry" data-index="${i}"><span class="group"><span class="round">${icon(gain?'up':'down',17)}</span><span>${safe(r.t<2?cats[r.t][r.c]:labels[r.t])}<small>${short(r.date)} · ${safe(accounts[r.a])}${r.t===2?' → '+safe(accounts[r.to]):''}</small>${r.note?'<small>'+safe(r.note)+'</small>':''}</span></span><strong class="${gain?'income':''}">${r.t===2?'':gain?'+':'−'}${money(Math.abs(r.v))}</strong>${icon('right',16)}</button>`
+}
+
+function demoBackup(){
+ accountMeta=accounts.map((name,i)=>({id:'demo-'+i,name,balanceCents:opening[i],verified:false}));
+ return pack(data.map((r,i)=>({...r,id:'demo-record-'+i})))
 }
 function render(){
- const balances=opening.slice(),totals=[0,0],groups=[0,0,0,0],items=[];
- data.forEach((r,i)=>{balances[r.a]+=r.t?r.v:-r.v;if(r.date.startsWith(month)){totals[r.t]+=r.v;if(r.t===kind)groups[r.c]+=r.v;items.push(i)}});
+ const balances=opening.slice(),totals=[0,0],groups=cats[kind].map(()=>0),items=[];
+ data.forEach((r,i)=>{applyFlow(balances,r);if(r.date.startsWith(month)){if(r.t<2)totals[r.t]+=r.v;if(r.t===kind)groups[r.c]+=r.v;items.push(i)}});
  items.sort((a,b)=>data[b].date.localeCompare(data[a].date));
- const item=(title,value,i)=>`<div class="item"><span><i class="dot" style="--dot:${hues[i]}"></i>${title}</span><strong>${money(value)}</strong></div>`;
+ const item=(title,value,i)=>`<div class="item"><span><i class="dot" style="--dot:${hues[i%4]}"></i>${safe(title)}</span><strong>${money(value)}</strong></div>`;
  const label=month.slice(0,4)+' 年 '+Number(month.slice(5))+' 月';
  $('#body').innerHTML=`
  <section class="hero">${scene()}<div>总资产 <small>· 当前余额</small></div><div class="big">${money(balances.reduce((a,b)=>a+b,0))}</div>
  <div class="summary"><div><small>${Number(month.slice(5))} 月收入 ↗</small><b>${money(totals[1])}</b></div><div><small>${Number(month.slice(5))} 月支出 ↘</small><b>${money(totals[0])}</b></div></div></section>
+ ${personal?'<div class="card details">余额按快照加后续净变动计算，未核对账户按账面数计入。转账与调整不计入收支。</div>':''}
  ${nav(label,'上个月','下个月',month>=today.slice(0,7))}
- <div class="cols"><section class="card"><div class="row"><h2>账户</h2><small>当前余额</small></div>${accounts.map((a,i)=>item(a,balances[i],i)).join('')}</section>
+ <div class="cols"><section class="card"><div class="row"><h2>账户</h2><small>当前余额</small></div>${accounts.map((a,i)=>item(a+(personal&&(!accountMeta[i].verified||balances[i]!==accountMeta[i].balanceCents)?' · 未核对':''),balances[i],i)).join('')}</section>
  <section class="card"><div class="row"><h2>分类</h2><div class="tabs">${['支出','收入'].map((t,i)=>`<button aria-pressed="${i===kind}" data-type="${i}">${t}</button>`).join('')}</div></div>${cats[kind].map((a,i)=>item(a,groups[i],i)).join('')}</section></div>
  <section class="card list"><div class="row"><h2>收支明细</h2><small>结余 ${money(totals[1]-totals[0])}</small></div>
- ${items.map(i=>{let r=data[i];return `<button class="row entry" data-index="${i}"><span class="group"><span class="round">${icon(r.t?'up':'down',17)}</span><span>${cats[r.t][r.c]}<small>${short(r.date)} · ${accounts[r.a]}</small></span></span><strong class="${r.t?'income':''}">${r.t?'+':'−'}${money(r.v)}</strong>${icon('right',16)}</button>`}).join('')||'<p class="note">这个月还没有记录</p>'}</section>`;
+ ${items.map(detail).join('')||'<p class="note">这个月还没有记录</p>'}</section>`;
  $('#prev').disabled=month<='1900-01';$('#prev').onclick=()=>change(-1);$('#next').onclick=()=>change(1);
  document.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{kind=+b.dataset.type;render()});
  document.querySelectorAll('[data-index]').forEach(b=>b.onclick=()=>edit(+b.dataset.index));
 }
-start('记账本','wallet','记账');load();home();render();$('#add').onclick=()=>edit();
+start('记账本','wallet','记账');load();home();showMode();render();$('#add').onclick=()=>edit();
 </script></body></html>
