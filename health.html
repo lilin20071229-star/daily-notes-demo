@@ -298,7 +298,7 @@ start('健康记录','pulse','记录');load();home();showMode();render();$('#add
 if(top!==self)return;
 const api='https://thhxfpcxmtcqxbzokynf.supabase.co/functions/v1/notes-sync', ledger=document.body.classList.contains('ledger'), channel=ledger?'ledger':'health';
 const writer=location.hash==='#notes-write', slot=writer?'writer-'+channel:'reader', pref='notes-enabled-v3-'+channel;
-const root=document.createElement('section');root.id='private-notes';root.className='card';root.style.cssText='padding:10px 14px;margin:0 0 14px;overflow-wrap:anywhere';document.querySelector('main header').after(root);
+const root=document.createElement('section');root.id='private-notes';root.className='card';root.style.cssText='padding:10px 14px;margin:14px 0 0;overflow-wrap:anywhere';document.querySelector('main').append(root);
 function item(parent,tag,text){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
 const head=item(root,'div','');head.className='row';const title=item(head,'strong',writer?'独立代录设备':'私密云端');const open=item(head,'button',writer?'打开代录':'连接云端');const pane=item(root,'div','');pane.setAttribute('aria-live','polite');
 const line=(tag,label)=>item(pane,tag,label),hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
@@ -332,7 +332,7 @@ function display(entries,meta){
  const total=Array.from(balances.values()).reduce((a,b)=>a+b,0);if(!Number.isSafeInteger(total))throw Error();
  line('p',stage?'验收总资产':'云端总资产');line('h2',money(total)).style.fontSize='32px';for(const a of baseline.accounts)line('p',a.name+'　'+money(balances.get(a.id))+(a.verified?'':' · 未核对'));
  line('small','已按 '+baseline.asOf+' 余额快照核算，历史流水不重复扣款。');}
- line('p','云端共 '+rows.length+' 条 · 与下方本机数据分开');
+ line('p','云端共 '+rows.length+' 条 · 与上方本机数据分开');
  let count=0;const box=line('div',''),more=line('button','查看更多');function next(){for(const {body:b} of rows.slice(count,count+20)){
  const label=ledger?[(b.type==='transfer'?'转账':b.type==='adjustment'?'余额调整':b.category),(b.type==='expense'?'−':'')+money(b.amountCents),b.note]:[...Object.entries({sleepHours:'小时睡眠',steps:'步',exerciseMinutes:'分钟运动',weightKg:'公斤',bodyFatPct:'% 体脂'}).filter(([k])=>b[k]!=null).map(([k,v])=>b[k]+v),b.exercise,...(b.habits||[]),b.source];
  const p=item(box,'p',[b.date,...label].filter(Boolean).join(' · '));p.style.cssText='padding:8px 0;border-bottom:1px solid var(--line)'}count+=20;more.hidden=count>=rows.length}more.onclick=next;next();
