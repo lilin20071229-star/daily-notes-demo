@@ -2,7 +2,7 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'sha256-oJIUUQKQi3PCb+mDEyMnPOxYGBQPFnGey/caoEFw/qU=' 'sha256-fP6p/QnKz0Y0NZsoXzAkzk3j1u69rGPQXfPejSWKx9g='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src https://thhxfpcxmtcqxbzokynf.supabase.co/functions/v1/notes-sync">
 <link rel="apple-touch-icon" sizes="180x180" href="./ledger-icon-v1.png">
 <link rel="icon" type="image/png" sizes="180x180" href="./ledger-icon-v1.png">
 <title>记账本 · 虚构演示</title>
@@ -328,4 +328,61 @@ function render(){
  document.querySelectorAll('[data-index]').forEach(b=>b.onclick=()=>edit(+b.dataset.index));
 }
 start('记账本','wallet','记账');load();home();showMode();render();$('#add').onclick=()=>edit();
+</script><script>
+;(()=>{
+'use strict';
+if(top!==self)return;
+const api='https://thhxfpcxmtcqxbzokynf.supabase.co/functions/v1/notes-sync', ledger=document.body.classList.contains('ledger'), channel=ledger?'ledger':'health';
+const writer=location.hash==='#notes-write', slot=writer?'writer-'+channel:'reader', pref='notes-enabled-v3-'+channel;
+const root=document.createElement('section');root.id='private-notes';root.className='card';root.style.cssText='padding:10px 14px;margin:0 0 14px;overflow-wrap:anywhere';document.querySelector('main header').after(root);
+function item(parent,tag,text){const n=document.createElement(tag);n.textContent=text;parent.append(n);return n}
+const head=item(root,'div','');head.className='row';const title=item(head,'strong',writer?'独立代录设备':'私密云端');const open=item(head,'button',writer?'打开代录':'连接云端');const pane=item(root,'div','');pane.setAttribute('aria-live','polite');
+const line=(tag,label)=>item(pane,tag,label),hex=b=>Array.from(new Uint8Array(b),n=>n.toString(16).padStart(2,'0')).join('');
+let session,generation=0;
+async function identity(){
+ const req=indexedDB.open('private-notes-v3',1);req.onupgradeneeded=()=>req.result.createObjectStore('signers');
+ const db=await new Promise((ok,no)=>{req.onsuccess=()=>ok(req.result);req.onerror=no;req.onblocked=no});
+ const fresh=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+ const pair=await new Promise((ok,no)=>{const t=db.transaction('signers','readwrite'),s=t.objectStore('signers'),r=s.get(slot);r.onsuccess=()=>{if(!r.result)s.add(fresh,slot)};t.oncomplete=()=>{db.close();ok(r.result||fresh)};t.onerror=no;t.onabort=no});
+ const raw=await crypto.subtle.exportKey('raw',pair.publicKey);
+ return {key:hex(raw),id:hex(await crypto.subtle.digest('SHA-256',raw)),privateKey:pair.privateKey};
+}
+async function call(action,payload){
+ const msg=JSON.stringify(['private-notes-3',channel,action,crypto.randomUUID(),Math.floor(Date.now()/1000),payload]);
+ const sig=hex(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},session.privateKey,new TextEncoder().encode(msg)));
+ const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),30000);
+ try{const res=await fetch(api,{method:'POST',credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',cache:'no-store',signal:ctrl.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({key:session.key,msg,sig})});
+ if(!res.ok)throw res.status;return await res.json()}finally{clearTimeout(timer)}
+}
+function device(){line('small','本浏览器的公开设备标识');const code=line('code',session.id);code.style.cssText='display:block;user-select:all;font-size:12px;margin:6px 0';const copy=line('button','复制公开标识');copy.onclick=async()=>{try{await navigator.clipboard.writeText(session.id);copy.textContent='已复制'}catch{copy.textContent='请长按标识复制'}}}
+function status(e){return e===403?'此设备未获准或授权已到期。':e===409?'记录编号冲突或请求已处理，请核对。':e===401?'验证失败，请核对系统时间。':e===400?'字段或格式有误。':'云端暂不可用，请稍后重试。'}
+function writeForm(){
+ device();line('p','仅限已授权的代录设备，每次新增一条，不可读取。');const ref=line('input','');ref.placeholder='来源事件编号';ref.autocomplete='off';ref.style.width='100%';const body=line('textarea','');body.placeholder='结构化记录';body.spellcheck=false;body.style.width='100%';const send=line('button','签名并新增');const out=line('p','');send.onclick=async()=>{send.disabled=true;out.textContent='提交中…';try{const data=await call('append',[{ref:ref.value,body:JSON.parse(body.value)}]);out.textContent=data.added===1?'已新增 1 条':data.duplicates===1?'已存在，未重复新增':'未确认';body.value=''}catch(e){out.textContent=status(e)}finally{send.disabled=false}};
+}
+function display(entries,meta){
+ const stage=meta.stage==='verification';title.textContent=stage?'联网验收 · 仅虚构数据':'我的云端记录';open.textContent='刷新云端';
+ const baseline=entries.find(e=>e.ref==='opening')?.body,rows=entries.filter(e=>e.ref!=='opening').sort((x,y)=>y.body.date.localeCompare(x.body.date)||y.seq-x.seq);
+ const money=n=>'¥'+(n/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
+ if(ledger&&baseline){const balances=new Map(baseline.accounts.map(a=>[a.id,a.balanceCents]));
+ for(const {historical,body:b} of rows){if(historical)continue;if(!balances.has(b.accountId))throw Error();const n=balances.get(b.accountId)+(b.type==='expense'?-b.amountCents:b.amountCents);if(!Number.isSafeInteger(n))throw Error();balances.set(b.accountId,n)}
+ const total=Array.from(balances.values()).reduce((a,b)=>a+b,0);if(!Number.isSafeInteger(total))throw Error();
+ line('p',stage?'验收总资产':'云端总资产');line('h2',money(total)).style.fontSize='32px';for(const a of baseline.accounts)line('p',a.name+'　'+money(balances.get(a.id))+(a.verified?'':' · 未核对'));
+ line('small','已按 '+baseline.asOf+' 余额快照核算，历史流水不重复扣款。');}
+ line('p','云端共 '+rows.length+' 条 · 与下方本机数据分开');
+ let count=0;const box=line('div',''),more=line('button','查看更多');function next(){for(const {body:b} of rows.slice(count,count+20)){
+ const label=ledger?[(b.type==='transfer'?'转账':b.type==='adjustment'?'余额调整':b.category),(b.type==='expense'?'−':'')+money(b.amountCents),b.note]:[...Object.entries({sleepHours:'小时睡眠',steps:'步',exerciseMinutes:'分钟运动',weightKg:'公斤',bodyFatPct:'% 体脂'}).filter(([k])=>b[k]!=null).map(([k,v])=>b[k]+v),b.exercise,...(b.habits||[]),b.source];
+ const p=item(box,'p',[b.date,...label].filter(Boolean).join(' · '));p.style.cssText='padding:8px 0;border-bottom:1px solid var(--line)'}count+=20;more.hidden=count>=rows.length}more.onclick=next;next();
+ const settings=line('details','');item(settings,'summary','设备与代录权限');item(settings,'small','本机公开标识 '+session.id);
+ for(const grant of meta.writers){const revoke=item(settings,'button',(grant.scope==='import'?'撤销迁移 ':'撤销代录 ')+grant.device.slice(0,12));revoke.onclick=async()=>{if(!confirm('仅撤销该设备在当前页面的写入权限？'))return;try{await call('revoke',{device:grant.device});await connect()}catch(e){line('p',status(e))}}}
+ const hide=item(settings,'button','隐藏并停止自动读取');hide.onclick=()=>{generation++;pane.replaceChildren();title.textContent='私密云端';open.textContent='连接云端';try{localStorage.removeItem(pref)}catch{}};
+}
+async function connect(){const run=++generation;open.disabled=true;pane.replaceChildren();title.textContent='正在验证设备…';
+ try{session=session||await identity();if(run!==generation)return;
+ if(writer){title.textContent='独立代录设备';return writeForm()}
+ let after=0,meta,entries=[];for(;;){meta=await call('read',{after});if(run!==generation)return;entries.push(...meta.entries);if(meta.entries.length<50)break;const last=meta.entries.at(-1).seq;if(last<=after||entries.length>50000)throw Error();after=last}
+ display(entries,meta);try{localStorage.setItem(pref,'yes')}catch{}
+ }catch(e){if(run!==generation)return;pane.replaceChildren();title.textContent='私密云端';open.textContent='重新连接';line('p',status(e));if(e===403&&session){device();line('small','首次连接，请在本人对话中确认公开标识。只有本浏览器持有设备私钥。')}}finally{open.disabled=false}}
+open.onclick=connect;function startCloud(){try{if(writer||localStorage.getItem(pref)==='yes')connect()}catch{}}
+window.addEventListener('pagehide',()=>{generation++;pane.replaceChildren();title.textContent='私密云端'});window.addEventListener('pageshow',e=>{if(e.persisted)startCloud()});startCloud();
+})();
 </script></body></html>
