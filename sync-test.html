@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; base-uri 'none'; form-action 'none'; script-src 'sha256-SjRQ6gapAPDeGmQzxEnXaEzrG7Ita3Gu7hLrd8LHw14='; style-src 'unsafe-inline'; img-src 'self'; connect-src https://thhxfpcxmtcqxbzokynf.supabase.co/functions/v1/daily-proof">
+<meta name="theme-color" content="#f5f6f8">
+<title>私密同步测试 · 记账本</title>
+<link rel="icon" href="./ledger-icon-v1.png">
+<link rel="apple-touch-icon" href="./ledger-icon-v1.png">
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f6f8;color:#192b48;font:16px/1.55 -apple-system,BlinkMacSystemFont,"PingFang SC",sans-serif}
+main{max-width:485px;margin:auto;padding:max(24px,env(safe-area-inset-top)) 18px 44px}
+header,section div{display:flex;align-items:center;justify-content:space-between;gap:8px}h1{font-size:22px;margin:0 auto 0 3px}img{border-radius:11px}
+small{font-size:12px;display:inline-block;background:#f7ead0;color:#805717;border-radius:14px;padding:4px 10px}
+article{margin:24px 0 14px;padding:24px 22px;color:white;background:linear-gradient(125deg,#1b3559,#0b1933);border-radius:22px;box-shadow:0 8px 16px #13274c10}
+#kind{color:#e9c77e;font-weight:550;font-size:14px}h2{margin:8px 0;font-size:22px;letter-spacing:.01em}#amt{font-size:40px;letter-spacing:-.03em;font-weight:650}
+p{font-size:14px;color:#55647b;margin:8px 0}article p{color:#d6dfeb;margin-bottom:0}button{font:inherit;color:white;background:#1a355b;border:0;width:100%;border-radius:15px;padding:13px 8px;font-weight:550;cursor:pointer}button:disabled{opacity:.55}button:active{opacity:.82}
+section{background:white;border-radius:18px;padding:18px;margin-top:22px;border:1px solid #e9edf3}section button{width:auto;background:#eef3fa;color:#1a355b;font-size:14px;padding:9px 14px;border-radius:12px}
+code{font-size:clamp(11px,3.1vw,15px);display:block;margin:12px 0;letter-spacing:.01em;overflow-wrap:anywhere;user-select:all}
+footer{margin:24px 0;color:#617189;font-size:13px;text-align:center}a{display:inline-block;color:#2f547c;text-decoration:none;padding:12px} [hidden]{display:none}
+</style>
+</head>
+<body><main>
+<header><img alt="" src="./ledger-icon-v1.png" width="38" height="38"><h1>私密同步测试</h1><small>虚构数据</small></header>
+<article role="status" aria-live="polite"><div id="kind">独立测试账本</div><h2 id="state">正在连接…</h2><div id="amt" hidden></div><p id="info">正在核对本浏览器的设备权限。</p></article>
+<button disabled id="go">刷新测试账</button>
+<section id="pair"><div><strong>本浏览器的公开标识</strong><button disabled id="copy">复制标识</button></div><code id="finger">生成中…</code><p id="note">首次使用，请把公开标识发回原对话，等授权后用同一浏览器刷新。标识本身无法登录。</p></section>
+<footer>测试账不会计入资产，也不会读取或修改本机账单。<br><a href="./ledger.html">返回记账本 ›</a></footer>
+</main>
+<script>
+'use strict';
+(async()=>{
+const $=id=>document.getElementById(id), writer=location.hash==='#writer', go=$('go'), copy=$('copy');
+const hex=bytes=>Array.from(new Uint8Array(bytes),v=>v.toString(16).padStart(2,'0')).join('');
+const api='https://thhxfpcxmtcqxbzokynf.supabase.co/functions/v1/daily-proof';
+function show(title,info,amount=''){
+ $('state').textContent=title;$('info').textContent=info;$('amt').textContent=amount;$('amt').hidden=!amount;
+}
+async function device(){
+ const req=indexedDB.open('daily-proof-v1',1);
+ req.onupgradeneeded=()=>req.result.createObjectStore('device');
+ const db=await new Promise((ok,no)=>{req.onsuccess=()=>ok(req.result);req.onerror=no;req.onblocked=no});
+ const fresh=await crypto.subtle.generateKey({name:'ECDSA',namedCurve:'P-256'},false,['sign','verify']);
+ return new Promise((ok,no)=>{
+  const tx=db.transaction('device','readwrite'),store=tx.objectStore('device'),get=store.get('pair');
+  get.onsuccess=()=>{if(!get.result)store.add(fresh,'pair')};
+  tx.oncomplete=()=>{db.close();ok(get.result||fresh)};tx.onabort=no;tx.onerror=no;
+ });
+}
+try{
+ if(top!==self)throw Error();
+ const pair=await device(),pub=await crypto.subtle.exportKey('raw',pair.publicKey);
+ const id=hex(await crypto.subtle.digest('SHA-256',pub)).slice(0,32);
+ $('finger').textContent=id;copy.disabled=false;
+ copy.onclick=async()=>{try{await navigator.clipboard.writeText(id);copy.textContent='已复制'}catch{copy.textContent='请长按标识复制'}};
+ const action=writer?'append':'read';
+ async function request(){
+  go.disabled=true;show('正在连接…','正在验证设备签名。');
+  const ctrl=new AbortController(),timer=setTimeout(()=>ctrl.abort(),20000);
+  try{
+   const nonce=hex(crypto.getRandomValues(new Uint8Array(16))),ts=Math.floor(Date.now()/1000);
+   const msg=new TextEncoder().encode(['daily-notes-proof-v1',action,ts,nonce].join('\n'));
+   const sig=hex(await crypto.subtle.sign({name:'ECDSA',hash:'SHA-256'},pair.privateKey,msg));
+   const res=await fetch(api,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,nonce,ts,key:hex(pub),sig}),credentials:'omit',cache:'no-store',redirect:'error',signal:ctrl.signal});
+   if(res.status===403)return show('此浏览器尚未获准',writer?'只有获准的写入设备可以操作。':'请核对下方公开标识，授权后再刷新。');
+   if(res.status===401)return show('验证未通过','请检查设备时间是否准确，然后重试。');
+   if(!res.ok)throw Error();
+   const data=await res.json();
+   if(writer&&typeof data.inserted==='boolean')return show(data.inserted?'写入成功':'已存在，未重复写入','本设备仅可写入固定的一笔虚构账。');
+   if(!writer&&data.receipt===null)return show('已授权，暂无测试账','写入后请刷新查看。');
+   const r=data.receipt;
+   if(writer||!r||!Number.isSafeInteger(r.cents)||r.cents<=0||typeof r.label!=='string'||!Number.isFinite(Date.parse(r.created)))throw Error();
+   show(r.label,'云端已读取 1 笔 · '+new Date(r.created).toLocaleString('zh-CN',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'}),'−¥'+(r.cents/100).toFixed(2));
+   $('note').textContent='此浏览器仅可读取测试账。更换浏览器或清除网站数据后需要重新授权。';
+  }catch{show('暂时无法读取结果','请检查网络后重试。此页不会用离线账单替代云端结果。')}
+  finally{clearTimeout(timer);go.disabled=false}
+ }
+ go.onclick=request;go.disabled=false;
+ if(writer){$('kind').textContent='独立写入测试';go.textContent='写入一笔虚构测试账';show('等待写入','只允许提交固定测试账，重复操作不会增加笔数。')}
+ else{await request();window.addEventListener('pageshow',e=>{if(e.persisted)request()});window.addEventListener('pagehide',()=>show('已暂停','重新打开时将再次核对权限。'))}
+}catch{show('无法使用设备存储','请用系统浏览器的普通窗口打开，允许本站使用存储空间。');$('pair').hidden=true;go.hidden=true}
+})();
+</script></body></html>
