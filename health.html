@@ -2,10 +2,10 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'sha256-D+fVUSqVUaMf3aPqsF3Jnv0aOknIDk9p92ZbRg4nhSE=' 'sha256-HuWWT+TLYQdrWgLD3BXdZbw0LQYebBn9+F24nJ+5eAA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src https://thhxfpcxmtcqxbzokynf.supabase.co/functions/v1/notes-sync">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'sha256-rPcDDpcLNSmnJlhqWWmcKoBz5D9MLIJH/iwaHii+T9I=' 'sha256-sHzo1oqEfn38suTREJaiHepSqlVTDHyTLeY+F7ieOgk='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src https://thhxfpcxmtcqxbzokynf.supabase.co/functions/v1/notes-sync">
 <link rel="apple-touch-icon" sizes="180x180" href="./health-icon-v1.png">
 <link rel="icon" type="image/png" sizes="180x180" href="./health-icon-v1.png">
-<title>健康记录 · 虚构演示</title>
+<title>健康记录</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:light;--brand:#106858;--soft:#e3f2ea;--ink:#193531;--muted:#60736d;--line:#e4eae5;--bg:#f5f7f2;--dark:#104c43}
 body.health{--brand:#524996;--soft:#efedff;--ink:#292844;--muted:#6a6981;--line:#e9e7f0;--bg:#f7f6fb;--dark:#393561}
@@ -82,8 +82,24 @@ button:disabled{opacity:.45;cursor:default}
 .details{color:var(--muted);font-size:13px}
 textarea{font:inherit;font-size:16px;min-width:0;max-width:100%;width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 input[type=file]{white-space:normal;padding:9px;font-size:14px}
+
+.intro h2{font-size:21px;margin-bottom:10px}.intro p{max-width:80%;line-height:1.75}
+.back{margin:0 0 12px;padding-left:0}
+#private-notes details{margin:10px 0 5px;border-top:1px solid var(--line);padding-top:9px}
+#private-notes summary{cursor:pointer;color:var(--muted);font-size:13px}
+#private-notes details small{display:block;margin:8px 0}
+#private-notes button{background:var(--soft);margin:3px 0}
+#private-notes textarea{min-height:120px}
+footer{margin:8px 0 0}footer button{color:var(--muted)}
+.chart button{font-size:clamp(9px,2.7vw,12px);letter-spacing:-.03em;padding:2px 0}
+.chart button small{font-size:clamp(10px,3vw,12px)}
+.chart i{flex-shrink:0}.chart{margin-inline:-10px;gap:2px}
+.week [data-day]{position:relative;padding-bottom:12px}
+.week .filled:after{content:'';position:absolute;bottom:5px;width:4px;height:4px;border-radius:50%;background:currentColor}
+.extras label,.extras input{max-width:100%}
+@media(max-width:360px){.metrics button{padding:10px}.metrics strong{font-size:20px}.health .bar h2{font-size:12px}.health .hero{padding:15px}.chart button{font-size:9px}.health header{gap:4px}.health header .group{gap:4px}.health header .primary{padding:8px}.health h1{font-size:18px}}
 </style></head>
-<body class="health"><main><header></header><div id="body"></div><footer></footer></main><dialog><form></form></dialog><div role="status" id="toast"></div>
+<body class="health"><main><header></header><div id="body"><noscript>需要启用 JavaScript 才能读取私密健康记录。</noscript></div><footer></footer></main><dialog><form></form></dialog><div role="status" id="toast"></div>
 <script>'use strict';
 const $=s=>document.querySelector(s), panel=$('dialog'), form=$('form');
 const paths={
@@ -108,11 +124,11 @@ function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 const today=iso(new Date());
 function shift(s,n){let d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)}
 function short(s){return Number(s.slice(5,7))+'月'+Number(s.slice(8))+'日'}
+function startLocal(){
 const isLedger=document.body.classList.contains('ledger');
 const app=isLedger?'ledger':'health', appName=isLedger?'记账本':'健康记录';
-const key='daily-demo.v1.'+location.pathname.replace(/index\.html$/,'')+document.title;
+const key='daily-demo.v1.'+location.pathname.replace(/index\.html$/,'')+'健康记录 · 虚构演示';
 let data,timer,personal=false,previous=null,locked=false;
-const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function must(ok,msg='备份字段格式不正确'){if(!ok)throw new Error(msg)}
 function obj(x,fields){
  must(x&&typeof x==='object'&&!Array.isArray(x));
@@ -157,7 +173,7 @@ function load(){
 function showMode(){
  document.title=appName+(personal?' · 本机记录':' · 虚构演示');
  $('.badge').textContent=personal?'本机记录':'虚构演示';
- $('#storage').textContent=locked?'无法读取本机记录。当前仅显示演示，未覆盖原数据。':'仅保存在当前浏览器或主屏幕应用内，不跨设备同步，不支持助手代录。';
+ $('#storage').textContent=locked?'无法读取本机记录。当前仅显示演示，未覆盖原数据。':'只保存在本机，不会写入云端健康记录。';
  $('#modeInfo').textContent=personal?'清除网站数据或移除应用可能导致记录丢失，请保留备份。':'演示中新增的内容也会在导入时被替换。';
  $('#reset').textContent=personal?'清除本机记录并恢复演示':'恢复虚构数据';
  $('#backup').hidden=locked||(!personal&&previous===null);
@@ -209,21 +225,12 @@ function importSheet(){
  panel.showModal()
 }
 function editor(title,html,submit,remove){
- form.innerHTML=`<div class="row"><h2>${title}</h2><button type="button" aria-label="关闭" id="close">${icon('close')}</button></div><p class="note">${personal?'本机记录 · 仅保存在此设备':'虚构演示 · 请勿填写真实信息'}</p>${html}<p class="error" role="alert"></p><button class="primary">保存</button>${remove?'<button type="button" class="danger">删除记录</button>':''}`;
+ form.innerHTML=`<div class="row"><h2>${title}</h2><button type="button" aria-label="关闭" id="close">${icon('close')}</button></div><p class="note">${personal?'本机记录 · 仅保存在此设备':'虚构演示 · 仅存本机，请勿填写真实信息'}</p>${html}<p class="error" role="alert"></p><button class="primary">保存</button>${remove?'<button type="button" class="danger">删除记录</button>':''}`;
  $('#close').onclick=()=>panel.close();
  if(remove)$('.danger').onclick=()=>{if(confirm('确定删除这条记录吗？'))remove()};
  form.onsubmit=e=>{e.preventDefault();submit(Object.fromEntries(new FormData(form)))};
  panel.showModal();
 }
-function nav(label,prev,next,disabled){return `<div class="row bar"><button id="prev" aria-label="${prev}">${icon('left')}</button><h2>${label}</h2><button id="next" aria-label="${next}" ${disabled?'disabled':''}>${icon('right')}</button></div>`}
-const metrics=[
- ['睡眠','小时','sleep','#ece9fc','#6254b3',24,.1],
- ['步数','步','steps','#dff4ee','#167b62',200000,1],
- ['运动','分钟','move','#fff0dd','#b55f24',1440,1],
- ['体重','kg','mass','#e4efff','#3769ab',600,.1],
- ['体脂','%','fat','#fbe6ec','#ac466d',100,.1]
-];
-const fields=['sleepHours','steps','exerciseMinutes','weightKg','bodyFatPct'];
 function parseBackup(x){
  obj(x,['type','version','records']);
  const rows={},sources=new Set();
@@ -261,7 +268,6 @@ function seed(){
 }
 let end,selected,metric;
 function home(){end=today;selected=personal?(Object.keys(data).sort().at(-1)||today):today;if(selected<shift(end,-6))end=selected;metric=0}
-function number(v){return v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:2})}
 function edit(){
  editor(short(selected)+' · 记录健康',`<div class="cols">${metrics.map(([title,unit,id,,,max,step],i)=>`<label>${title}（${unit}）<input placeholder="未记录" type="number" inputmode="${step===1?'numeric':'decimal'}" name="${id}" step="${step===1&&i===1?1:'any'}" min="${i===3?.1:0}" max="${max}" value="${data[selected]?.[i]??''}"></label>`).join('')}</div>${moreFields()}<p class="note">留空表示未记录，清空单项会移除当天该数值。</p>`,x=>{
  let row=metrics.map(m=>x[m[2]]===''?null:+x[m[2]]);
@@ -291,7 +297,19 @@ function render(){
  document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{selected=b.dataset.day;render()});
  document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{metric=+b.dataset.m;render()});
 }
-start('健康记录','pulse','记录');load();home();showMode();render();$('#add').onclick=edit;
+start('健康记录','pulse','仅记本机');load();home();showMode();render();$('#add').onclick=edit;
+}
+const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function nav(label,prev,next,disabled){return `<div class="row bar"><button id="prev" aria-label="${prev}">${icon('left')}</button><h2>${label}</h2><button id="next" aria-label="${next}" ${disabled?'disabled':''}>${icon('right')}</button></div>`}
+function number(v){return v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:2})}
+const metrics=[
+ ['睡眠','小时','sleep','#ece9fc','#6254b3',24,.1],
+ ['步数','步','steps','#dff4ee','#167b62',200000,1],
+ ['运动','分钟','move','#fff0dd','#b55f24',1440,1],
+ ['体重','kg','mass','#e4efff','#3769ab',600,.1],
+ ['体脂','%','fat','#fbe6ec','#ac466d',100,.1]
+];
+const fields=['sleepHours','steps','exerciseMinutes','weightKg','bodyFatPct'];
 </script><script>
 ;(()=>{
 'use strict';
@@ -323,30 +341,138 @@ function status(e){return e===403?'此设备未获准或授权已到期。':e===
 function writeForm(){
  device();line('p','仅限已授权的代录设备，每次新增一条，不可读取。');const ref=line('input','');ref.placeholder='来源事件编号';ref.autocomplete='off';ref.style.width='100%';const body=line('textarea','');body.placeholder='结构化记录';body.spellcheck=false;body.style.width='100%';const send=line('button','签名并新增');const out=line('p','');send.onclick=async()=>{send.disabled=true;out.textContent='提交中…';try{const data=await call('append',[{ref:ref.value,body:JSON.parse(body.value)}]);out.textContent=data.added===1?'已新增 1 条':data.duplicates===1?'已存在，未重复新增':'未确认';body.value=''}catch(e){out.textContent=status(e)}finally{send.disabled=false}};
 }
+const area=$('#body'), header=$('header'), footer=$('footer');
+let local=false;
+function statusView(badge,message){
+ header.innerHTML='<div class="group"><span class="logo">'+icon('pulse',22)+'</span><h1>健康记录</h1></div><span class="badge"></span>';
+ header.querySelector('.badge').textContent=badge;
+ area.replaceChildren();
+ if(message){
+  const box=item(area,'section','');box.className='hero intro';box.setAttribute('role','status');
+  box.innerHTML=scene();item(box,'h2',badge);item(box,'p',message)
+ }
+}
+function resetReader(){
+ title.textContent='私密云端';open.textContent='连接云端';pane.replaceChildren();
+ statusView('尚未连接','连接云端后，在这里查看你的健康指标和趋势。')
+}
+const localBtn=item(footer,'button','本机记录与示例');
+localBtn.hidden=writer;
+localBtn.onclick=()=>{
+ local=true;generation++;session=null;root.remove();area.replaceChildren();header.replaceChildren();footer.replaceChildren();
+ const back=document.createElement('button');back.className='back';back.textContent='‹ 返回云端健康记录';back.onclick=()=>location.reload();
+ header.before(back);startLocal();window.scrollTo(0,0)
+};
+function check(ok){if(!ok)throw Error()}
+function num(n){check(Number.isSafeInteger(n));return n}
+function textField(a){check(typeof a==='string'&&a.trim());return a}
+function validDate(v){check(typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v);return v}
+let chosen=null,currentMetric=null;
+function showHealth(data,days){
+ const latest=days.at(-1),now=iso(new Date()),today=latest>now?latest:now;
+ let selected=chosen||latest,end=selected<shift(today,-6)?selected:today;
+ const picked=data[selected]?.slice(0,5).findIndex(v=>v!=null)??-1;
+ let metric=currentMetric??(picked<0?0:picked);
+function extras(){
+ const d=data[selected]?.[5],rows=[['运动内容',d?.exercise],['习惯',d?.habits.join(' · ')],['数据来源',d?.source]];
+ return `<div class="extras card">${!d?'<p class="note">这一天暂无记录</p>':d.count>1?'<p class="note">同一天有多条记录，各项显示最后一次填写的值。</p>':''}<label>查看日期<input type="date" id="jump" min="1900-01-01" max="${today}" value="${selected}"></label>${rows.filter(r=>r[1]).map(([t,v])=>'<p><small>'+t+'</small><br>'+safe(v)+'</p>').join('')}</div>`
+}
+function week(n){selected=shift(selected,n);end=shift(end,n);if(end>today)end=today;if(selected>today)selected=today;render()}
+function render(){
+ chosen=selected!==latest?selected:null;currentMetric=metric;
+ let days=Array.from({length:7},(_,i)=>shift(end,i-6));
+ let values=days.map(d=>data[d]?.[metric]??null),present=values.filter(v=>v!=null);
+ const peak=Math.max(1,...present),low=metric>=3&&present.length?Math.max(0,Math.floor(Math.min(...present))-1):0;
+ const mean=present.length?Number((present.reduce((a,b)=>a+b,0)/present.length).toFixed(metric===1?0:1)):null;
+ const [name,unit]=metrics[metric];
+ $('#body').innerHTML=`
+ ${nav(days[0].replaceAll('-','.')+' – '+(days[0].slice(0,4)===end.slice(0,4)?end.slice(5):end).replaceAll('-','.'),'前七天','后七天',end===today)}
+ <div class="week">${days.map(d=>`<button data-day="${d}" class="${data[d]?'filled ':''}${d===selected?'on':''}" aria-pressed="${d===selected}"><small>${d===today?'今天':'日一二三四五六'[new Date(d+'T12:00:00').getDay()]}</small>${Number(d.slice(-2))}</button>`).join('')}</div>
+ <section class="hero">${scene(true)}<h2>${name}趋势 <small>· 7 天</small></h2>
+ <div><strong>${number(mean)}</strong> ${mean==null?'暂无记录':unit+' · 日均'}</div>
+ <small>${present.length?'已记录 '+present.length+' 天 · 空缺不计入平均值':'此项在这七天内未记录'}${low?' · 柱底 '+low+unit:''}</small>
+ <div class="chart">${days.map((d,i)=>{let v=values[i];return `<button class="${d===selected?'on':''}" data-day="${d}" aria-label="${short(d)} ${v==null?'未记录':number(v)+unit}">${number(v)}<i>${v==null?'':`<em style="height:${100*(v-low)/(peak-low)}%"></em>`}</i><small>${Number(d.slice(5,7))}/${Number(d.slice(-2))}</small></button>`}).join('')}</div></section>
+ <div class="row" style="margin-top:20px"><h2>${selected===today?'今天':short(selected)}的记录</h2><small>点选指标查看趋势</small></div>
+ <div class="cols metrics">${metrics.map(([t,u,id,bg,tone],i)=>{let v=data[selected]?.[i];return `<button class="card ${metric===i?'on':''}" data-m="${i}" aria-pressed="${metric===i}"><span class="group"><span class="round" style="--tint:${bg};--tone:${tone}">${icon(id,18)}</span>${t}</span><span><strong>${number(v)}</strong> <small>${v==null?'未记录':u}</small></span></button>`}).join('')}</div>`;
+ {$('#body').insertAdjacentHTML('beforeend',extras());$('#jump').onchange=e=>{if(e.target.value&&e.target.validity.valid&&/^\d{4}-\d\d-\d\d$/.test(e.target.value)){selected=end=e.target.value;render()}}}
+ $('#prev').disabled=days[0]<'1900-01-08';$('#prev').onclick=()=>week(-7);$('#next').onclick=()=>week(7);
+ document.querySelectorAll('[data-day]').forEach(b=>b.onclick=()=>{selected=b.dataset.day;render()});
+ document.querySelectorAll('[data-m]').forEach(b=>b.onclick=()=>{metric=+b.dataset.m;render()});
+}
+
+ render()
+}
+function healthDays(entries){
+ const data=Object.create(null),seen=new Set();
+ for(const e of entries)num(e.seq);
+ for(const e of entries.sort((a,b)=>a.seq-b.seq)){
+  check(typeof e.ref==='string'&&e.ref&&!seen.has(e.ref));seen.add(e.ref);
+  const b=e.body,d=validDate(b.date);
+  check(d>='1900-01-01');
+  const row=data[d]??=[null,null,null,null,null,{habits:[],source:'',exercise:'',count:0}];
+  const extra=row[5];extra.count++;
+  for(const [i,k] of fields.entries()){
+   const v=b[k];if(v==null)continue;
+   check(Number.isFinite(v)&&v>=0&&v<=[24,300000,1440,700,100][i]&&(i!==1||Number.isInteger(v))&&(i!==3||v>0));
+   row[i]=v
+  }
+  for(const k of ['exercise','source']){
+   if(b[k]==null||b[k]==='')continue;
+   const label=textField(b[k]);
+   if(!extra[k].split(' · ').includes(label))extra[k]+=(extra[k]?' · ':'')+label
+  }
+  if(b.habits!=null){
+   check(Array.isArray(b.habits));
+   for(const value of b.habits){const habit=textField(value);if(!extra.habits.includes(habit))extra.habits.push(habit)}
+  }
+ }
+ return data
+}
 function display(entries,meta){
- const stage=meta.stage==='verification';title.textContent=stage?'联网验收 · 仅虚构数据':'我的云端记录';open.textContent='刷新云端';
- const baseline=entries.find(e=>e.ref==='opening')?.body,rows=entries.filter(e=>e.ref!=='opening').sort((x,y)=>y.body.date.localeCompare(x.body.date)||y.seq-x.seq);
- const money=n=>'¥'+(n/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
- if(ledger&&baseline){const balances=new Map(baseline.accounts.map(a=>[a.id,a.balanceCents]));
- for(const {historical,body:b} of rows){if(historical)continue;if(!balances.has(b.accountId))throw Error();const n=balances.get(b.accountId)+(b.type==='expense'?-b.amountCents:b.amountCents);if(!Number.isSafeInteger(n))throw Error();balances.set(b.accountId,n)}
- const total=Array.from(balances.values()).reduce((a,b)=>a+b,0);if(!Number.isSafeInteger(total))throw Error();
- line('p',stage?'验收总资产':'云端总资产');line('h2',money(total)).style.fontSize='32px';for(const a of baseline.accounts)line('p',a.name+'　'+money(balances.get(a.id))+(a.verified?'':' · 未核对'));
- line('small','已按 '+baseline.asOf+' 余额快照核算，历史流水不重复扣款。');}
- line('p','云端共 '+rows.length+' 条 · 与上方本机数据分开');
- let count=0;const box=line('div',''),more=line('button','查看更多');function next(){for(const {body:b} of rows.slice(count,count+20)){
- const label=ledger?[(b.type==='transfer'?'转账':b.type==='adjustment'?'余额调整':b.category),(b.type==='expense'?'−':'')+money(b.amountCents),b.note]:[...Object.entries({sleepHours:'小时睡眠',steps:'步',exerciseMinutes:'分钟运动',weightKg:'公斤',bodyFatPct:'% 体脂'}).filter(([k])=>b[k]!=null).map(([k,v])=>b[k]+v),b.exercise,...(b.habits||[]),b.source];
- const p=item(box,'p',[b.date,...label].filter(Boolean).join(' · '));p.style.cssText='padding:8px 0;border-bottom:1px solid var(--line)'}count+=20;more.hidden=count>=rows.length}more.onclick=next;next();
+ check(meta.stage==='live'||meta.stage==='verification');
+ const test=meta.stage==='verification',data=healthDays(entries),days=Object.keys(data).sort();
+ statusView(test?'联网验收 · 仅虚构数据':'我的云端记录',days.length?'':'云端暂无健康记录。');
+ if(days.length)showHealth(data,days);
+ title.textContent=test?'验收区已连接':'云端已连接';open.textContent='刷新云端';
+ line('small','只读 · '+days.length+' 天 · 更新于 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
+
  const settings=line('details','');item(settings,'summary','设备与代录权限');item(settings,'small','本机公开标识 '+session.id);
  for(const grant of meta.writers){const revoke=item(settings,'button',(grant.scope==='import'?'撤销迁移 ':'撤销代录 ')+grant.device.slice(0,12));revoke.onclick=async()=>{if(!confirm('仅撤销该设备在当前页面的写入权限？'))return;try{await call('revoke',{device:grant.device});await connect()}catch(e){line('p',status(e))}}}
- const hide=item(settings,'button','隐藏并停止自动读取');hide.onclick=()=>{generation++;pane.replaceChildren();title.textContent='私密云端';open.textContent='连接云端';try{localStorage.removeItem(pref)}catch{}};
+ const hide=item(settings,'button','隐藏并停止自动读取');hide.onclick=()=>{generation++;resetReader();try{localStorage.removeItem(pref)}catch{}};
 }
-async function connect(){const run=++generation;open.disabled=true;pane.replaceChildren();title.textContent='正在验证设备…';
- try{session=session||await identity();if(run!==generation)return;
- if(writer){title.textContent='独立代录设备';return writeForm()}
- let after=0,meta,entries=[];for(;;){meta=await call('read',{after});if(run!==generation)return;entries.push(...meta.entries);if(meta.entries.length<50)break;const last=meta.entries.at(-1).seq;if(last<=after||entries.length>50000)throw Error();after=last}
- display(entries,meta);try{localStorage.setItem(pref,'yes')}catch{}
- }catch(e){if(run!==generation)return;pane.replaceChildren();title.textContent='私密云端';open.textContent='重新连接';line('p',status(e));if(e===403&&session){device();line('small','首次连接，请在本人对话中确认公开标识。只有本浏览器持有设备私钥。')}}finally{open.disabled=false}}
-open.onclick=connect;function startCloud(){try{if(writer||localStorage.getItem(pref)==='yes')connect()}catch{}}
-window.addEventListener('pagehide',()=>{generation++;pane.replaceChildren();title.textContent='私密云端'});window.addEventListener('pageshow',e=>{if(e.persisted)startCloud()});startCloud();
+async function connect(){
+ if(local)return;
+ const run=++generation;open.disabled=true;pane.replaceChildren();title.textContent='正在验证设备…';
+ statusView(writer?'独立代录设备':'正在读取健康记录',writer?'正在准备签名…':'正在验证设备并读取云端记录…');
+ try{
+  session=session||await identity();if(run!==generation)return;
+  if(writer){title.textContent='独立代录设备';area.replaceChildren();return writeForm()}
+  let after=0,meta,entries=[],stage;
+  for(;;){
+   meta=await call('read',{after});if(run!==generation)return;
+   check(Array.isArray(meta.entries)&&(!stage||meta.stage===stage));stage=meta.stage;
+   entries.push(...meta.entries);check(entries.length<=50000);
+   if(meta.entries.length<50)break;
+   const last=num(meta.entries.at(-1).seq);check(last>after);after=last
+  }
+  display(entries,meta);try{localStorage.setItem(pref,'yes')}catch{}
+ }catch(e){
+  if(run!==generation)return;
+  pane.replaceChildren();title.textContent='私密云端';open.textContent='重新连接';
+  const denied=e===403;
+  statusView(denied?'设备未获准':'读取失败',status(e)+(denied?' 请使用已授权的浏览器或桌面入口。':' 请检查连接后重试。'));
+  if(denied&&session){device();line('small','首次连接，请在本人对话中确认公开标识。只有本浏览器持有设备私钥。')}
+ }finally{if(run===generation)open.disabled=false}
+}
+open.onclick=connect;
+function startCloud(){
+ if(local)return;
+ resetReader();open.disabled=false;
+ if(writer)return connect();
+ try{if(localStorage.getItem(pref)==='yes')connect()}catch{}
+}
+window.addEventListener('pagehide',()=>{if(!local){generation++;resetReader()}});
+window.addEventListener('pageshow',e=>{if(e.persisted)startCloud()});startCloud();
 })();
+
 </script></body></html>
