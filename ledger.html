@@ -2,10 +2,10 @@
 <html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'sha256-oJIUUQKQi3PCb+mDEyMnPOxYGBQPFnGey/caoEFw/qU=' 'sha256-HuWWT+TLYQdrWgLD3BXdZbw0LQYebBn9+F24nJ+5eAA='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src https://thhxfpcxmtcqxbzokynf.supabase.co/functions/v1/notes-sync">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; script-src 'sha256-5YHP6av/ZoylYr7lQ2k2pNZT92xnu7zyN8gY/PWw6A8=' 'sha256-OQOsER4GW9DBEFobP4Pr4xdXA0ACkaKA/t9f5SDF5Pw='; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; connect-src https://thhxfpcxmtcqxbzokynf.supabase.co/functions/v1/notes-sync">
 <link rel="apple-touch-icon" sizes="180x180" href="./ledger-icon-v1.png">
 <link rel="icon" type="image/png" sizes="180x180" href="./ledger-icon-v1.png">
-<title>记账本 · 虚构演示</title>
+<title>记账本</title>
 <style>*{box-sizing:border-box}
 :root{color-scheme:light;--brand:#106858;--soft:#e3f2ea;--ink:#193531;--muted:#60736d;--line:#e4eae5;--bg:#f5f7f2;--dark:#104c43}
 body.health{--brand:#524996;--soft:#efedff;--ink:#292844;--muted:#6a6981;--line:#e9e7f0;--bg:#f7f6fb;--dark:#393561}
@@ -82,8 +82,20 @@ button:disabled{opacity:.45;cursor:default}
 .details{color:var(--muted);font-size:13px}
 textarea{font:inherit;font-size:16px;min-width:0;max-width:100%;width:100%;box-sizing:border-box;padding:9px;border:1px solid var(--line);border-radius:10px;background:var(--bg);color:var(--ink)}
 input[type=file]{white-space:normal;padding:9px;font-size:14px}
+
+.intro h2{font-size:21px;margin-bottom:10px}.intro p{max-width:80%;line-height:1.75}
+.basis{padding:14px 6px 0}.back{margin:0 0 12px;padding-left:0}
+#rows .entry{font-weight:600}#rows .entry small{margin-top:3px}
+.dot{flex-shrink:0}.list .note,.cols .note{padding:16px 0}
+#private-notes details{margin:10px 0 5px;border-top:1px solid var(--line);padding-top:9px}
+#private-notes summary{cursor:pointer;color:var(--muted);font-size:13px}
+#private-notes details small{display:block;margin:8px 0}
+#private-notes button{background:var(--soft);margin:3px 0}
+#private-notes textarea{min-height:120px}
+footer{margin:8px 0 0}footer button{color:var(--muted)}
+@media(max-width:355px){.cols .tabs button{padding:3px}.cols .row small{font-size:11px}.entry strong{font-size:14px}.entry .round{padding:7px;min-width:30px}}
 </style></head>
-<body class="ledger"><main><header></header><div id="body"></div><footer></footer></main><dialog><form></form></dialog><div role="status" id="toast"></div>
+<body class="ledger"><main><header></header><div id="body"><noscript>需要启用 JavaScript 才能读取私密账本。</noscript></div><footer></footer></main><dialog><form></form></dialog><div role="status" id="toast"></div>
 <script>'use strict';
 const $=s=>document.querySelector(s), panel=$('dialog'), form=$('form');
 const paths={
@@ -95,7 +107,7 @@ const paths={
  move:'M13 2 4 14h7l-1 8 10-13h-8z',
  mass:'M6 3h12q3 0 3 3v12q0 3-3 3H6q-3 0-3-3V6q0-3 3-3M7 9q5-4 10 0M12 12l2-4',
  fat:'M12 2C9 7 5 10 5 14a7 7 0 0 0 14 0c0-4-4-7-7-12ZM9 15q0 2 2 2',
- down:'M6 6l12 12M8 18h10V8',up:'M6 18 18 6M8 6h10v10'
+ exchange:'M3 8h17l-4-4M21 16H4l4 4',down:'M6 6l12 12M8 18h10V8',up:'M6 18 18 6M8 6h10v10'
 };
 function icon(name,n=20){return `<svg aria-hidden="true" width="${n}" height="${n}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="${paths[name]}"/></svg>`}
 function scene(night=false){return `<svg aria-hidden="true" class="scenery" viewBox="0 0 340 154" preserveAspectRatio="xMaxYMin slice"><defs><linearGradient id="fade"><stop stop-color="#fff" stop-opacity="0"/><stop offset="1" stop-color="#fff" stop-opacity=".23"/></linearGradient></defs>
@@ -108,11 +120,11 @@ function iso(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate
 const today=iso(new Date());
 function shift(s,n){let d=new Date(s+'T12:00:00');d.setDate(d.getDate()+n);return iso(d)}
 function short(s){return Number(s.slice(5,7))+'月'+Number(s.slice(8))+'日'}
+function startLocal(){
 const isLedger=document.body.classList.contains('ledger');
 const app=isLedger?'ledger':'health', appName=isLedger?'记账本':'健康记录';
-const key='daily-demo.v1.'+location.pathname.replace(/index\.html$/,'')+document.title;
+const key='daily-demo.v1.'+location.pathname.replace(/index\.html$/,'')+'记账本 · 虚构演示';
 let data,timer,personal=false,previous=null,locked=false;
-const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 function must(ok,msg='备份字段格式不正确'){if(!ok)throw new Error(msg)}
 function obj(x,fields){
  must(x&&typeof x==='object'&&!Array.isArray(x));
@@ -157,7 +169,7 @@ function load(){
 function showMode(){
  document.title=appName+(personal?' · 本机记录':' · 虚构演示');
  $('.badge').textContent=personal?'本机记录':'虚构演示';
- $('#storage').textContent=locked?'无法读取本机记录。当前仅显示演示，未覆盖原数据。':'仅保存在当前浏览器或主屏幕应用内，不跨设备同步，不支持助手代录。';
+ $('#storage').textContent=locked?'无法读取本机记录。当前仅显示演示，未覆盖原数据。':'只保存在本机，不会写入云端账本。';
  $('#modeInfo').textContent=personal?'清除网站数据或移除应用可能导致记录丢失，请保留备份。':'演示中新增的内容也会在导入时被替换。';
  $('#reset').textContent=personal?'清除本机记录并恢复演示':'恢复虚构数据';
  $('#backup').hidden=locked||(!personal&&previous===null);
@@ -209,16 +221,14 @@ function importSheet(){
  panel.showModal()
 }
 function editor(title,html,submit,remove){
- form.innerHTML=`<div class="row"><h2>${title}</h2><button type="button" aria-label="关闭" id="close">${icon('close')}</button></div><p class="note">${personal?'本机记录 · 仅保存在此设备':'虚构演示 · 请勿填写真实信息'}</p>${html}<p class="error" role="alert"></p><button class="primary">保存</button>${remove?'<button type="button" class="danger">删除记录</button>':''}`;
+ form.innerHTML=`<div class="row"><h2>${title}</h2><button type="button" aria-label="关闭" id="close">${icon('close')}</button></div><p class="note">${personal?'本机记录 · 仅保存在此设备':'虚构演示 · 仅存本机，请勿填写真实信息'}</p>${html}<p class="error" role="alert"></p><button class="primary">保存</button>${remove?'<button type="button" class="danger">删除记录</button>':''}`;
  $('#close').onclick=()=>panel.close();
  if(remove)$('.danger').onclick=()=>{if(confirm('确定删除这条记录吗？'))remove()};
  form.onsubmit=e=>{e.preventDefault();submit(Object.fromEntries(new FormData(form)))};
  panel.showModal();
 }
-function nav(label,prev,next,disabled){return `<div class="row bar"><button id="prev" aria-label="${prev}">${icon('left')}</button><h2>${label}</h2><button id="next" aria-label="${next}" ${disabled?'disabled':''}>${icon('right')}</button></div>`}
 let accounts=['储蓄卡','电子钱包','现金','备用金'],opening=[1720000,246000,35000,100000],
  cats=[['餐饮','交通','日用','其他'],['工资','兼职','理财','其他']], hues=['#0e8673','#e89959','#7d84cf','#82978e'];
-const money=n=>(n<0?'−':'')+'¥'+(Math.abs(n)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
 let month,kind;
 function home(){month=(personal&&data.length?data.map(r=>r.date).sort().at(-1):today).slice(0,7);kind=0}
 function seed(){return [[0,1,0,3250,0],[0,0,1,800,0],[1,2,2,4950,0],[2,0,0,560000,1],[3,1,0,2680,0],[5,0,1,80000,1],[8,0,3,12500,0],[19,0,0,630000,1],[24,2,0,4400,0],[32,0,1,1900,0]].map(([d,a,c,v,t])=>({date:shift(today,-d),a,c,v,t}))}
@@ -327,7 +337,12 @@ function render(){
  document.querySelectorAll('[data-type]').forEach(b=>b.onclick=()=>{kind=+b.dataset.type;render()});
  document.querySelectorAll('[data-index]').forEach(b=>b.onclick=()=>edit(+b.dataset.index));
 }
-start('记账本','wallet','记账');load();home();showMode();render();$('#add').onclick=()=>edit();
+start('记账本','wallet','仅记本机');load();home();showMode();render();$('#add').onclick=()=>edit();
+}
+const safe=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+function nav(label,prev,next,disabled){return `<div class="row bar"><button id="prev" aria-label="${prev}">${icon('left')}</button><h2>${label}</h2><button id="next" aria-label="${next}" ${disabled?'disabled':''}>${icon('right')}</button></div>`}
+const money=n=>(n<0?'−':'')+'¥'+(Math.abs(n)/100).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const hues=['#0e8673','#e89959','#7d84cf','#82978e'];
 </script><script>
 ;(()=>{
 'use strict';
@@ -359,30 +374,145 @@ function status(e){return e===403?'此设备未获准或授权已到期。':e===
 function writeForm(){
  device();line('p','仅限已授权的代录设备，每次新增一条，不可读取。');const ref=line('input','');ref.placeholder='来源事件编号';ref.autocomplete='off';ref.style.width='100%';const body=line('textarea','');body.placeholder='结构化记录';body.spellcheck=false;body.style.width='100%';const send=line('button','签名并新增');const out=line('p','');send.onclick=async()=>{send.disabled=true;out.textContent='提交中…';try{const data=await call('append',[{ref:ref.value,body:JSON.parse(body.value)}]);out.textContent=data.added===1?'已新增 1 条':data.duplicates===1?'已存在，未重复新增':'未确认';body.value=''}catch(e){out.textContent=status(e)}finally{send.disabled=false}};
 }
+const area=$('#body'), header=$('header'), footer=$('footer');
+let local=false,selected='',side=0;
+function monthNow(){const d=new Date();return d.getFullYear()+'-'+pad(d.getMonth()+1)}
+function statusView(badge,message){
+ header.innerHTML='<div class="group"><span class="logo">'+icon('wallet',22)+'</span><h1>记账本</h1></div><span class="badge"></span>';
+ header.querySelector('.badge').textContent=badge;
+ area.replaceChildren();
+ if(message){
+  const box=item(area,'section','');box.className='hero intro';box.setAttribute('role','status');
+  box.innerHTML=scene();item(box,'h2',badge);item(box,'p',message)
+ }
+}
+function resetReader(){
+ title.textContent='私密云端';open.textContent='连接云端';pane.replaceChildren();
+ statusView('尚未连接','连接云端后，在这里查看你的账户余额和收支。')
+}
+const localBtn=item(footer,'button','本机账本与示例');
+localBtn.hidden=writer;
+localBtn.onclick=()=>{
+ local=true;generation++;session=null;root.remove();area.replaceChildren();header.replaceChildren();footer.replaceChildren();
+ const back=document.createElement('button');back.className='back';back.textContent='‹ 返回云端账本';back.onclick=()=>location.reload();
+ header.before(back);startLocal();window.scrollTo(0,0)
+};
+function check(ok){if(!ok)throw Error()}
+function num(n){check(Number.isSafeInteger(n));return n}
+function textField(a){check(typeof a==='string'&&a.trim());return a}
+function validDate(v){check(typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v);return v}
+function makeBook(entries){
+ const baseline=entries.find(e=>e.ref==='opening')?.body;
+ if(!baseline){check(!entries.length);return null}
+ validDate(baseline.asOf);
+ check(Array.isArray(baseline.accounts)&&baseline.accounts.length);
+ const accounts=new Map(),refs=new Set(),rows=[];
+ for(const a of baseline.accounts){
+  const id=textField(a.id);check(!accounts.has(id));
+  accounts.set(id,{name:textField(a.name),value:num(a.balanceCents),verified:a.verified===true})
+ }
+ const change=(a,n)=>{a.value=num(a.value+n);a.verified=false};
+ for(const e of entries){
+  check(!refs.has(textField(e.ref)));refs.add(e.ref);
+  if(e.ref==='opening')continue;
+  const b=e.body,a=accounts.get(b.accountId),v=num(b.amountCents),t=b.type;
+  check(a&&typeof e.historical==='boolean'&&['expense','income','transfer','adjustment'].includes(t));
+  check(t==='adjustment'?v!==0:v>0);
+  const date=validDate(b.date), other=t==='transfer'?accounts.get(b.toAccountId):null;
+  if(t==='transfer')check(other&&other!==a);
+  if(!e.historical){
+   change(a,t==='expense'||t==='transfer'?-v:v);
+   if(other)change(other,v)
+  }
+  rows.push({date,seq:num(e.seq),t,v,account:a.name+(other?' → '+other.name:''),label:other?'转账':t==='adjustment'?'余额调整':textField(b.category),note:b.note||''})
+ }
+ rows.sort((a,b)=>b.date.localeCompare(a.date)||b.seq-a.seq);
+ const list=Array.from(accounts.values());
+ return {list,total:list.reduce((n,a)=>num(n+a.value),0),rows,asOf:baseline.asOf}
+}
+function draw(book){
+ const month=selected||monthNow(),types=['expense','income'],totals=[0,0],groups=new Map();
+ const rows=book.rows.filter(r=>r.date.slice(0,7)===month);
+ for(const r of rows){
+  const k=types.indexOf(r.t);
+  if(k<0)continue;
+  totals[k]=num(totals[k]+r.v);
+  if(k===side)groups.set(r.label,num((groups.get(r.label)||0)+r.v))
+ }
+ const m=Number(month.slice(5)),label=month.slice(0,4)+' 年 '+m+' 月';
+ const cell=(name,value,i)=>'<div class="item"><span><i class="dot" style="--dot:'+hues[i%4]+'"></i>'+safe(name)+'</span><strong>'+money(value)+'</strong></div>';
+ const categories=Array.from(groups).sort((a,b)=>b[1]-a[1]);
+ area.innerHTML='<section class="hero">'+scene()+'<div>总资产 <small>· 当前余额</small></div><div class="big">'+money(book.total)+'</div>'+
+ '<div class="summary"><div><small>'+m+' 月收入 ↗</small><b>'+money(totals[1])+'</b></div><div><small>'+m+' 月支出 ↘</small><b>'+money(totals[0])+'</b></div></div></section>'+
+ nav(label,'上个月','下个月',month>=monthNow())+
+ '<div class="cols"><section class="card"><div class="row"><h2>账户</h2><small>当前余额</small></div>'+
+ book.list.map((a,i)=>cell(a.name+(a.verified?'':' · 未核对'),a.value,i)).join('')+
+ '</section><section class="card"><div class="row"><h2>分类</h2><div class="tabs">'+['支出','收入'].map((t,i)=>'<button aria-pressed="'+(i===side)+'" data-type="'+i+'">'+t+'</button>').join('')+'</div></div>'+
+ (categories.map(([name,n],i)=>cell(name,n,i)).join('')||'<p class="note">当月暂无'+(side?'收入':'支出')+'</p>')+'</section></div>'+
+ '<section class="card list"><div class="row"><h2>收支明细</h2><small>结余 '+money(num(totals[1]-totals[0]))+'</small></div><div id="rows"></div><button id="more">查看更多</button></section>'+
+ '<p class="note basis">余额按 '+safe(book.asOf)+' 的快照加后续变动计算。转账和余额调整不计入收支。未核对账户按账面余额计入。</p>';
+ let index=0;
+ const more=$('#more'),list=$('#rows');
+ function next(){
+  for(const r of rows.slice(index,index+30)){
+   const gain=r.t==='income'||(r.t==='adjustment'&&r.v>0),transfer=r.t==='transfer';
+   const node=item(list,'div','');node.className='row entry';
+   node.innerHTML='<span class="group"><span class="round">'+icon(transfer?'exchange':gain?'up':'down',17)+'</span><span>'+safe(r.label)+'<small>'+short(r.date)+' · '+safe(r.account)+'</small>'+(r.note?'<small>'+safe(r.note)+'</small>':'')+'</span></span><strong class="'+(gain?'income':'')+'">'+(transfer?'':gain?'+':'−')+money(Math.abs(r.v))+'</strong>';
+   index++
+  }
+  more.hidden=index>=rows.length
+ }
+ if(!rows.length)item(list,'p','这个月还没有记录').className='note';
+ more.onclick=next;next();
+ const move=n=>{const d=new Date(month+'-01T12:00:00');d.setMonth(d.getMonth()+n);selected=iso(d).slice(0,7);draw(book)};
+ $('#prev').disabled=month<='1900-01';$('#prev').onclick=()=>move(-1);$('#next').onclick=()=>move(1);
+ area.querySelectorAll('[data-type]').forEach(btn=>btn.onclick=()=>{side=Number(btn.dataset.type);draw(book)})
+}
 function display(entries,meta){
- const stage=meta.stage==='verification';title.textContent=stage?'联网验收 · 仅虚构数据':'我的云端记录';open.textContent='刷新云端';
- const baseline=entries.find(e=>e.ref==='opening')?.body,rows=entries.filter(e=>e.ref!=='opening').sort((x,y)=>y.body.date.localeCompare(x.body.date)||y.seq-x.seq);
- const money=n=>'¥'+(n/100).toLocaleString('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
- if(ledger&&baseline){const balances=new Map(baseline.accounts.map(a=>[a.id,a.balanceCents]));
- for(const {historical,body:b} of rows){if(historical)continue;if(!balances.has(b.accountId))throw Error();const n=balances.get(b.accountId)+(b.type==='expense'?-b.amountCents:b.amountCents);if(!Number.isSafeInteger(n))throw Error();balances.set(b.accountId,n)}
- const total=Array.from(balances.values()).reduce((a,b)=>a+b,0);if(!Number.isSafeInteger(total))throw Error();
- line('p',stage?'验收总资产':'云端总资产');line('h2',money(total)).style.fontSize='32px';for(const a of baseline.accounts)line('p',a.name+'　'+money(balances.get(a.id))+(a.verified?'':' · 未核对'));
- line('small','已按 '+baseline.asOf+' 余额快照核算，历史流水不重复扣款。');}
- line('p','云端共 '+rows.length+' 条 · 与上方本机数据分开');
- let count=0;const box=line('div',''),more=line('button','查看更多');function next(){for(const {body:b} of rows.slice(count,count+20)){
- const label=ledger?[(b.type==='transfer'?'转账':b.type==='adjustment'?'余额调整':b.category),(b.type==='expense'?'−':'')+money(b.amountCents),b.note]:[...Object.entries({sleepHours:'小时睡眠',steps:'步',exerciseMinutes:'分钟运动',weightKg:'公斤',bodyFatPct:'% 体脂'}).filter(([k])=>b[k]!=null).map(([k,v])=>b[k]+v),b.exercise,...(b.habits||[]),b.source];
- const p=item(box,'p',[b.date,...label].filter(Boolean).join(' · '));p.style.cssText='padding:8px 0;border-bottom:1px solid var(--line)'}count+=20;more.hidden=count>=rows.length}more.onclick=next;next();
+ check(meta.stage==='live'||meta.stage==='verification');
+ const test=meta.stage==='verification',book=makeBook(entries);
+ statusView(test?'联网验收 · 仅虚构数据':'我的云端记录',book?'':'云端尚无余额快照。');
+ if(book)draw(book);
+ title.textContent=test?'验收区已连接':'云端已连接';open.textContent='刷新云端';
+ line('small','只读 · '+(book?book.rows.length+' 条明细 · ':'')+'更新于 '+new Date().toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'}));
+
  const settings=line('details','');item(settings,'summary','设备与代录权限');item(settings,'small','本机公开标识 '+session.id);
  for(const grant of meta.writers){const revoke=item(settings,'button',(grant.scope==='import'?'撤销迁移 ':'撤销代录 ')+grant.device.slice(0,12));revoke.onclick=async()=>{if(!confirm('仅撤销该设备在当前页面的写入权限？'))return;try{await call('revoke',{device:grant.device});await connect()}catch(e){line('p',status(e))}}}
- const hide=item(settings,'button','隐藏并停止自动读取');hide.onclick=()=>{generation++;pane.replaceChildren();title.textContent='私密云端';open.textContent='连接云端';try{localStorage.removeItem(pref)}catch{}};
+ const hide=item(settings,'button','隐藏并停止自动读取');hide.onclick=()=>{generation++;resetReader();try{localStorage.removeItem(pref)}catch{}};
 }
-async function connect(){const run=++generation;open.disabled=true;pane.replaceChildren();title.textContent='正在验证设备…';
- try{session=session||await identity();if(run!==generation)return;
- if(writer){title.textContent='独立代录设备';return writeForm()}
- let after=0,meta,entries=[];for(;;){meta=await call('read',{after});if(run!==generation)return;entries.push(...meta.entries);if(meta.entries.length<50)break;const last=meta.entries.at(-1).seq;if(last<=after||entries.length>50000)throw Error();after=last}
- display(entries,meta);try{localStorage.setItem(pref,'yes')}catch{}
- }catch(e){if(run!==generation)return;pane.replaceChildren();title.textContent='私密云端';open.textContent='重新连接';line('p',status(e));if(e===403&&session){device();line('small','首次连接，请在本人对话中确认公开标识。只有本浏览器持有设备私钥。')}}finally{open.disabled=false}}
-open.onclick=connect;function startCloud(){try{if(writer||localStorage.getItem(pref)==='yes')connect()}catch{}}
-window.addEventListener('pagehide',()=>{generation++;pane.replaceChildren();title.textContent='私密云端'});window.addEventListener('pageshow',e=>{if(e.persisted)startCloud()});startCloud();
+async function connect(){
+ if(local)return;
+ const run=++generation;open.disabled=true;pane.replaceChildren();title.textContent='正在验证设备…';
+ statusView(writer?'独立代录设备':'正在读取账本',writer?'正在准备签名…':'正在验证设备并读取云端记录…');
+ try{
+  session=session||await identity();if(run!==generation)return;
+  if(writer){title.textContent='独立代录设备';area.replaceChildren();return writeForm()}
+  let after=0,meta,entries=[],stage;
+  for(;;){
+   meta=await call('read',{after});if(run!==generation)return;
+   check(Array.isArray(meta.entries)&&(!stage||meta.stage===stage));stage=meta.stage;
+   entries.push(...meta.entries);check(entries.length<=50000);
+   if(meta.entries.length<50)break;
+   const last=num(meta.entries.at(-1).seq);check(last>after);after=last
+  }
+  display(entries,meta);try{localStorage.setItem(pref,'yes')}catch{}
+ }catch(e){
+  if(run!==generation)return;
+  pane.replaceChildren();title.textContent='私密云端';open.textContent='重新连接';
+  const denied=e===403;
+  statusView(denied?'设备未获准':'读取失败',status(e)+(denied?' 请使用已授权的浏览器或桌面入口。':' 请检查连接后重试。'));
+  if(denied&&session){device();line('small','首次连接，请在本人对话中确认公开标识。只有本浏览器持有设备私钥。')}
+ }finally{if(run===generation)open.disabled=false}
+}
+open.onclick=connect;
+function startCloud(){
+ if(local)return;
+ resetReader();open.disabled=false;
+ if(writer)return connect();
+ try{if(localStorage.getItem(pref)==='yes')connect()}catch{}
+}
+window.addEventListener('pagehide',()=>{if(!local){generation++;resetReader()}});
+window.addEventListener('pageshow',e=>{if(e.persisted)startCloud()});startCloud();
 })();
+
 </script></body></html>
